@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom';
 import { ArrowUpRight, CheckCircle2, CircleDashed, KeyRound, ShieldCheck, Vault } from 'lucide-react';
 import { envConfig } from '../config/env';
 import { formatBaseUnits } from '../domain/units';
+import { VAULT_CONTRACT_INTEGRATION } from '../services/contracts/vaultInterface';
 import {
   useAgents,
   useMandates,
@@ -74,9 +75,11 @@ export function OverviewPage() {
     },
     {
       label: 'Vault Smart Contract',
-      ready: false,
+      ready: Boolean(envConfig.capabilities.hasVaultConfig && VAULT_CONTRACT_INTEGRATION.abiReady),
       detail: envConfig.vaultAddress
-        ? 'Address set · ABI pending handoff'
+        ? VAULT_CONTRACT_INTEGRATION.abiReady
+          ? `Connected (${envConfig.vaultAddress.slice(0, 6)}…${envConfig.vaultAddress.slice(-4)})`
+          : 'Address set · ABI pending handoff'
         : 'Missing VITE_VAULT_ADDRESS & ABI',
     },
     {

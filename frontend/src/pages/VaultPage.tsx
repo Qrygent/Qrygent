@@ -1,10 +1,17 @@
 import { useState, type FormEvent } from 'react';
-import { ArrowDownLeft, ArrowUpRight, ExternalLink, Lock } from 'lucide-react';
+import { useQueryClient } from '@tanstack/react-query';
+import { ArrowDownLeft, ArrowUpRight, CheckCircle2, ExternalLink, Lock } from 'lucide-react';
+import type { Hex } from 'viem';
+import { usePublicClient, useReadContract, useWriteContract } from 'wagmi';
 import { envConfig } from '../config/env';
-import { buildExplorerAddressUrl } from '../config/chain';
+import { buildExplorerAddressUrl, buildExplorerTxUrl } from '../config/chain';
 import { formatBaseUnits, parseDecimalToBaseUnits, truncateHex } from '../domain/units';
 import { useVaultSummary, useWalletNetwork } from '../hooks/useQrygentData';
-import { VAULT_CONTRACT_INTEGRATION } from '../services/contracts/vaultInterface';
+import { ERC20_ABI } from '../services/contracts/erc20';
+import {
+  QRYGENT_VAULT_ABI,
+  VAULT_CONTRACT_INTEGRATION,
+} from '../services/contracts/vaultInterface';
 import {
   ErrorAlert,
   LedgerCard,
@@ -15,16 +22,23 @@ import {
 } from '../components/primitives/AtelierPrimitives';
 
 export function VaultPage() {
+  const qc = useQueryClient();
   const wallet = useWalletNetwork();
   const vaultQuery = useVaultSummary();
+  const publicClient = usePublicClient();
+  const { writeContractAsync } = useWriteContract();
 
   const [tab, setTab] = useState<'deposit' | 'withdraw'>('deposit');
   const [amountInput, setAmountInput] = useState('');
   const [validationError, setValidationError] = useState<string | null>(null);
   const [parsedBaseUnits, setParsedBaseUnits] = useState<bigint | null>(null);
+  const [txStatus, setTxStatus] = useState<string | null>(null);
+  const [lastTxHash, setLastTxHash] = useState<Hex | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const verifiedDecimals = wallet.tokenBalance.decimals ?? null;
-  const tokenSymbol = wallet.tokenBalance.symbol ?? 'TEST TOKEN';
+  const vaultData = vaultQuery.data?.status === 'ready' ? vaultQuery.data.data : null;
+  const verifiedDecimals = wallet.tokenBalance.decimals ?? vaultData?.tokenDecimals ?? null;
+  const tokenSymbol = wallet.tokenBalance.symbol ?? vaultData?.tokenSymbol ?? 'TEST TOKEN';
 
   const canExecuteOnChain = Boolean(
     wallet.isConnected &&
@@ -34,13 +48,27 @@ export function VaultPage() {
       VAULT_CONTRACT_INTEGRATION.abiReady,
   );
 
+  const allowanceQuery = useReadContract({
+    abi: ERC20_ABI,
+    address: envConfig.tokenAddress ?? undefined,
+    functionName: 'allowance',
+    args:
+      wallet.address && envConfig.vaultAddress
+        ? [wallet.address, envConfig.vaultAddress]
+        : undefined,
+    query: {
+      enabled: Boolean(canExecuteOnChain && wallet.address && envConfig.vaultAddress),
+    },
+  });
+
   const handleAmountChange = (value: string) => {
     setAmountInput(value);
     setValidationError(null);
+    setTxStatus(null);
     setParsedBaseUnits(null);
 
     if (!value.trim()) return;
-    const decimalsForPreview = verifiedDecimals ?? 6;
+    const decimalsForPreview = verifiedDecimals ?? 8;
     try {
       const units = parseDecimalToBaseUnits(value, decimalsForPreview);
       if (units <= 0n) {
@@ -53,16 +81,88 @@ export function VaultPage() {
     }
   };
 
-  const handleSubmit = (e: FormEvent) => {
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    if (!amountInput.trim()) {
-      setValidationError('Enter a token amount before submitting.');
+    setValidationError(null);
+    setTxStatus(null);
+    setLastTxHash(null);
+
+    if (!amountInput.trim() || parsedBaseUnits === null || parsedBaseUnits <= 0n) {
+      setValidationError('Enter a valid positive token amount before submitting.');
       return;
     }
-    if (!canExecuteOnChain) {
+    if (!canExecuteOnChain || !envConfig.tokenAddress || !envConfig.vaultAddress) {
       setValidationError(
         'On-chain execution is blocked until wallet is connected on the verified testnet and the Vault contract ABI & addresses are configured.',
       );
+      return;
+    }
+
+    setIsSubmitting(true);
+    try {
+      if (tab === 'deposit') {
+        const currentAllowance = allowanceQuery.data ?? 0n;
+        if (currentAllowance < parsedBaseUnits) {
+          setTxStatus(`Step 1/2: Approving ${amountInput} ${tokenSymbol} in wallet…`);
+          const approveHash = await writeContractAsync({
+            abi: ERC20_ABI,
+            address: envConfig.tokenAddress,
+            functionName: 'approve',
+            args: [envConfig.vaultAddress, parsedBaseUnits],
+          });
+          setTxStatus('Waiting for ERC-20 approval confirmation…');
+          if (publicClient) {
+            await publicClient.waitForTransactionReceipt({ hash: approveHash });
+          }
+        }
+
+        setTxStatus(`Step 2/2: Depositing ${amountInput} ${tokenSymbol} into QrygentVault…`);
+        const depositHash = await writeContractAsync({
+          abi: QRYGENT_VAULT_ABI,
+          address: envConfig.vaultAddress,
+          functionName: 'deposit',
+          args: [envConfig.tokenAddress, parsedBaseUnits],
+        });
+        setTxStatus('Waiting for deposit confirmation…');
+        if (publicClient) {
+          await publicClient.waitForTransactionReceipt({ hash: depositHash });
+        }
+        setLastTxHash(depositHash);
+        setTxStatus(`Deposited ${amountInput} ${tokenSymbol} into QrygentVault.`);
+      } else {
+        setTxStatus(`Withdrawing ${amountInput} ${tokenSymbol} from QrygentVault…`);
+        const withdrawHash = await writeContractAsync({
+          abi: QRYGENT_VAULT_ABI,
+          address: envConfig.vaultAddress,
+          functionName: 'withdraw',
+          args: [envConfig.tokenAddress, parsedBaseUnits],
+        });
+        setTxStatus('Waiting for withdrawal confirmation…');
+        if (publicClient) {
+          await publicClient.waitForTransactionReceipt({ hash: withdrawHash });
+        }
+        setLastTxHash(withdrawHash);
+        setTxStatus(`Withdrew ${amountInput} ${tokenSymbol} from QrygentVault.`);
+      }
+
+      setAmountInput('');
+      setParsedBaseUnits(null);
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: ['vault'] }),
+        allowanceQuery.refetch(),
+      ]);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Transaction failed.';
+      if (msg.toLowerCase().includes('not been authorized')) {
+        setValidationError(
+          'Your wallet extension has not authorized this origin yet. Click Disconnect in the sidebar, then reconnect your wallet and approve the connection prompt.',
+        );
+      } else {
+        setValidationError(msg);
+      }
+      setTxStatus(null);
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
@@ -72,6 +172,7 @@ export function VaultPage() {
   const vaultExplorerUrl = envConfig.vaultAddress
     ? buildExplorerAddressUrl(envConfig.vaultAddress)
     : null;
+  const lastTxUrl = lastTxHash ? buildExplorerTxUrl(lastTxHash) : null;
 
   return (
     <div className="space-y-8">
@@ -133,10 +234,27 @@ export function VaultPage() {
               <div className="font-mono text-[10px] uppercase tracking-wider text-[#5F5E56]">
                 Vault Contract Balance
               </div>
-              <div className="font-mono text-3xl font-light text-[#141412]/35">—</div>
-              <div className="text-xs text-[#5F5E56]">
-                Awaiting frozen Vault ABI &amp; deployed address.
-              </div>
+              {vaultData ? (
+                <>
+                  <div className="font-mono text-3xl font-light text-[#141412]">
+                    {formatBaseUnits(vaultData.totalBalance, vaultData.tokenDecimals)}{' '}
+                    <span className="text-sm font-medium">{vaultData.tokenSymbol}</span>
+                  </div>
+                  <div className="font-mono text-[11px] text-[#5F5E56]">
+                    Available: {formatBaseUnits(vaultData.availableBudget, vaultData.tokenDecimals)}{' '}
+                    · Spent: {formatBaseUnits(vaultData.totalSpent, vaultData.tokenDecimals)}
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div className="font-mono text-3xl font-light text-[#141412]/35">—</div>
+                  <div className="text-xs text-[#5F5E56]">
+                    {vaultQuery.data?.status === 'error'
+                      ? vaultQuery.data.message
+                      : 'Awaiting Vault ABI & deployed address.'}
+                  </div>
+                </>
+              )}
             </div>
           </div>
 
@@ -187,7 +305,11 @@ export function VaultPage() {
           <div className="grid grid-cols-2 border border-[#141412]/20 p-1 bg-[#F7F5F0]">
             <button
               type="button"
-              onClick={() => setTab('deposit')}
+              onClick={() => {
+                setTab('deposit');
+                setValidationError(null);
+                setTxStatus(null);
+              }}
               className={`py-2 font-mono text-xs uppercase tracking-wider flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
                 tab === 'deposit' ? 'bg-[#0D0E0D] text-[#B8F229]' : 'text-[#5F5E56]'
               }`}
@@ -197,7 +319,11 @@ export function VaultPage() {
             </button>
             <button
               type="button"
-              onClick={() => setTab('withdraw')}
+              onClick={() => {
+                setTab('withdraw');
+                setValidationError(null);
+                setTxStatus(null);
+              }}
               className={`py-2 font-mono text-xs uppercase tracking-wider flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
                 tab === 'withdraw' ? 'bg-[#0D0E0D] text-[#B8F229]' : 'text-[#5F5E56]'
               }`}
@@ -232,13 +358,32 @@ export function VaultPage() {
               {parsedBaseUnits !== null ? (
                 <div className="font-mono text-[11px] text-[#2E4A00]">
                   Encoded uint256 base units: {parsedBaseUnits.toString()}{' '}
-                  {verifiedDecimals === null ? '(previewing 6 decimals until token verified)' : ''}
+                  {verifiedDecimals === null ? '(previewing 8 decimals until token verified)' : ''}
                 </div>
               ) : null}
             </div>
 
             {validationError ? (
               <ErrorAlert title="Validation / Execution Blocked" message={validationError} />
+            ) : null}
+
+            {txStatus ? (
+              <div className="p-3 bg-[#ECFDF5] border border-[#065F46]/30 text-xs text-[#065F46] space-y-1">
+                <div className="flex items-center gap-1.5 font-mono font-semibold">
+                  <CheckCircle2 className="w-3.5 h-3.5" />
+                  <span>{txStatus}</span>
+                </div>
+                {lastTxUrl ? (
+                  <a
+                    href={lastTxUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1 font-mono text-[11px] underline"
+                  >
+                    View transaction on explorer <ExternalLink className="w-3 h-3" />
+                  </a>
+                ) : null}
+              </div>
             ) : null}
 
             <div className="p-3 bg-[#F7F5F0] border border-[#141412]/15 text-[11px] text-[#5F5E56] space-y-1">
@@ -254,15 +399,17 @@ export function VaultPage() {
 
             <button
               type="submit"
-              disabled={!canExecuteOnChain}
+              disabled={!canExecuteOnChain || isSubmitting}
               className="w-full py-3 px-4 bg-[#0D0E0D] text-[#B8F229] font-mono text-xs uppercase tracking-wider flex items-center justify-center gap-2 disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer"
             >
               <Lock className="w-3.5 h-3.5" />
-              {canExecuteOnChain
-                ? tab === 'deposit'
-                  ? 'Approve & Deposit Test Tokens'
-                  : 'Execute Owner Withdrawal'
-                : 'Awaiting Vault ABI & Verified Testnet'}
+              {isSubmitting
+                ? 'Confirming in Wallet…'
+                : canExecuteOnChain
+                  ? tab === 'deposit'
+                    ? 'Approve & Deposit Test Tokens'
+                    : 'Execute Owner Withdrawal'
+                  : 'Awaiting Vault ABI & Verified Testnet'}
             </button>
           </form>
         </LedgerCard>

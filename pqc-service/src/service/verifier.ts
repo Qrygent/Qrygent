@@ -151,7 +151,7 @@ export class PaymentVerifierService {
       );
     }
 
-    if (this.store.isNonceConsumed(request.nonce)) {
+    if (this.store.isNonceConsumed(request.agentId, request.nonce)) {
       return this.reject(
         409,
         'NONCE_ALREADY_USED',
@@ -239,7 +239,7 @@ export class PaymentVerifierService {
       nowUnixSeconds,
     );
 
-    this.store.markNonceConsumed(request.nonce, requestId, nowUnixSeconds);
+    this.store.markNonceConsumed(request.agentId, request.nonce, requestId, nowUnixSeconds);
     this.store.recordSecurityEvent({
       code: 'PAYMENT_ATTESTED',
       summary: `Verified ML-DSA-65 signature for ${agent.label} and issued short-lived EIP-712 attestation.`,

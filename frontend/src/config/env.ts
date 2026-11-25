@@ -107,7 +107,7 @@ function parseOptionalField<T>(
       requiredFor: meta.requiredFor,
       owner: meta.owner,
       status: 'configured',
-      valuePreview: meta.maskValue ? `${str.slice(0, 4)}…${str.slice(-4)}` : str,
+      valuePreview: meta.maskValue ? 'Configured (hidden)' : str,
     },
   };
 }
@@ -160,12 +160,15 @@ export function validateEnv(rawEnv: RawEnvMap): QrygentEnvConfig {
     },
   );
 
+  const rawWalletConnectProjectId =
+    rawEnv.WALLET_CONNECT_PROJECT_ID ?? rawEnv.VITE_WALLET_CONNECT_PROJECT_ID;
+
   const walletConnectProjectId = parseOptionalField(
-    rawEnv.VITE_WALLET_CONNECT_PROJECT_ID,
+    rawWalletConnectProjectId,
     z.string().trim().min(8, { message: 'Project ID appears too short' }),
     {
       key: 'VITE_WALLET_CONNECT_PROJECT_ID',
-      label: 'WalletConnect Project ID',
+      label: 'Reown / WalletConnect Project ID',
       requiredFor: 'Optional QR mobile wallet support (injected wallets work without it)',
       owner: 'Frontend / Project Team',
       optional: true,
@@ -210,6 +213,9 @@ export function validateEnv(rawEnv: RawEnvMap): QrygentEnvConfig {
   };
 }
 
-export const envConfig: QrygentEnvConfig = validateEnv(
-  import.meta.env as unknown as RawEnvMap,
-);
+export const envConfig: QrygentEnvConfig = validateEnv({
+  ...(import.meta.env as unknown as RawEnvMap),
+  ...(typeof __WALLET_CONNECT_PROJECT_ID__ !== 'undefined' && __WALLET_CONNECT_PROJECT_ID__
+    ? { WALLET_CONNECT_PROJECT_ID: __WALLET_CONNECT_PROJECT_ID__ }
+    : {}),
+});

@@ -276,12 +276,24 @@ export class RegistryStore {
     return this.listAgents().find((a) => a.agentId === key)!;
   }
 
-  isNonceConsumed(nonce: Hex): boolean {
-    return Boolean(this.state.consumedNonces[nonce.toLowerCase()]);
+  private nonceKey(agentId: Hex, nonce: Hex): string {
+    return `${agentId.toLowerCase()}:${nonce.toLowerCase()}`;
   }
 
-  markNonceConsumed(nonce: Hex, requestId: string, nowUnix = Math.floor(Date.now() / 1000)) {
-    this.state.consumedNonces[nonce.toLowerCase()] = { requestId, consumedAt: nowUnix };
+  isNonceConsumed(agentId: Hex, nonce: Hex): boolean {
+    return Boolean(this.state.consumedNonces[this.nonceKey(agentId, nonce)]);
+  }
+
+  markNonceConsumed(
+    agentId: Hex,
+    nonce: Hex,
+    requestId: string,
+    nowUnix = Math.floor(Date.now() / 1000),
+  ) {
+    this.state.consumedNonces[this.nonceKey(agentId, nonce)] = {
+      requestId,
+      consumedAt: nowUnix,
+    };
     this.persist();
   }
 

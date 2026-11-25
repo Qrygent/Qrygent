@@ -55,6 +55,19 @@ describe('Startup environment validation', () => {
     expect(cfg.capabilities.hasVaultConfig).toBe(true);
     expect(cfg.capabilities.hasPqcVerifierConfig).toBe(true);
   });
+
+  it('accepts unprefixed WALLET_CONNECT_PROJECT_ID and hides its preview', () => {
+    const cfg = validateEnv({
+      WALLET_CONNECT_PROJECT_ID: '1234567890abcdef',
+    });
+
+    expect(cfg.hasErrors).toBe(false);
+    expect(cfg.walletConnectProjectId).toBe('1234567890abcdef');
+    expect(cfg.capabilities.hasWalletConnectConfig).toBe(true);
+    const diag = cfg.diagnostics.find((d) => d.key === 'VITE_WALLET_CONNECT_PROJECT_ID');
+    expect(diag?.status).toBe('configured');
+    expect(diag?.valuePreview).toBe('Configured (hidden)');
+  });
 });
 
 describe('Base-unit integer financial formatting', () => {

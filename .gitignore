@@ -160,3 +160,9 @@ vite.config.ts.timestamp-*
 .nx/cache
 .nx/workspace-data
 .nx/migrate-runs
+
+# Foundry build artifacts & dependencies
+contracts/out/
+contracts/cache/
+contracts/lib/
+

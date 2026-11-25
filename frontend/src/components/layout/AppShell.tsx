@@ -205,14 +205,29 @@ export function AppShell({ children }: { children: ReactNode }) {
               ) : null}
             </div>
           ) : (
-            <button
-              type="button"
-              onClick={handleConnect}
-              disabled={wallet.isConnecting || wallet.connectors.length === 0}
-              className="w-full py-2 px-3 bg-[#B8F229] text-[#0D0E0D] font-mono text-[11px] font-semibold uppercase tracking-wider hover:bg-[#c8f752] transition-colors cursor-pointer disabled:opacity-50"
-            >
-              {wallet.isConnecting ? 'Connecting…' : 'Connect EVM Wallet'}
-            </button>
+            <div className="space-y-1.5">
+              <button
+                type="button"
+                onClick={handleConnect}
+                disabled={wallet.isConnecting || wallet.connectors.length === 0}
+                className="w-full py-2 px-3 bg-[#B8F229] text-[#0D0E0D] font-mono text-[11px] font-semibold uppercase tracking-wider hover:bg-[#c8f752] transition-colors cursor-pointer disabled:opacity-50"
+              >
+                {wallet.isConnecting ? 'Connecting…' : 'Connect EVM Wallet'}
+              </button>
+              {wallet.connectors
+                .filter((c) => c.id === 'walletConnect')
+                .map((wcConnector) => (
+                  <button
+                    key={wcConnector.uid}
+                    type="button"
+                    onClick={() => wallet.connect({ connector: wcConnector })}
+                    disabled={wallet.isConnecting}
+                    className="w-full py-1.5 px-3 border border-[#2F332C] text-[#F4F1EA] font-mono text-[10px] uppercase tracking-wider hover:bg-[#1D201B] transition-colors cursor-pointer disabled:opacity-50"
+                  >
+                    WalletConnect (Reown)
+                  </button>
+                ))}
+            </div>
           )}
           {wallet.connectError ? (
             <p className="text-[10px] text-[#f87171] leading-snug">

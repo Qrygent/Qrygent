@@ -2,101 +2,176 @@
 
 **Post-quantum authorization infrastructure for autonomous payments.**
 
-Qrygent explores how autonomous agents can initiate payments using cryptographically authenticated instructions while smart contracts independently enforce financial permissions.
+Qrygent enables autonomous AI and software agents to initiate ERC-20 payments using **ML-DSA-65** (NIST FIPS 204) cryptographic intent signatures while a Solidity vault contract independently enforces spending limits, recipient allowlists, expiry, revocation, and replay protection on-chain.
 
-> **Hackathon MVP:** Qrygent Vault — a programmable payment vault with off-chain ML-DSA-65 verification and on-chain enforcement of payment mandates.
+> **MVP Product:** **Qrygent Vault** — deployed on **QDay Aevum Testnet (`chainId: 44005`)**.
 
-## Why Qrygent?
+---
 
-Autonomous agents need bounded access to money. A spending limit alone does not establish that a payment instruction came from the intended agent, has not been modified, or has not been replayed.
+## Important Security Disclosure
 
-Qrygent combines:
+Qrygent Vault uses a **hybrid authorization architecture** and does **not** perform native ML-DSA verification inside the EVM contract:
 
-- **Post-quantum authentication:** agent payment instructions are signed with ML-DSA-65.
-- **Independent financial controls:** smart contracts enforce approved recipients, per-payment limits, aggregate budgets, expiry and revocation.
-- **Replay resistance:** payment requests are bound to a unique nonce and deployment context.
-- **Auditable execution:** deposits, mandate changes, rejected requests and successful payments can be inspected.
+1. An agent constructs a canonical, ABI-encoded payment request (`keccak256(abi.encode(...))`) and signs it off-chain with **ML-DSA-65**.
+2. The off-chain `pqc-service` verifies the ML-DSA-65 signature, registered key status, freshness, and per-agent replay nonce.
+3. Only on success, a restricted ECDSA verifier key issues a short-lived **EIP-712 `PaymentAttestation`** (capped at 120s TTL and bounded by the request deadline).
+4. `QrygentVault` validates the EIP-712 attestation signer and **independently enforces** all financial mandate constraints (approved recipients, per-payment cap, aggregate budget, expiry, revocation, and replay protection) before transferring tokens.
 
-## Important security disclosure
+This design is **not** a trustless on-chain post-quantum verifier and **not** a claim that the entire stack is quantum-proof end-to-end. The verifier attestation key is a bounded trust assumption—it can only attest to payments within owner-configured mandates and can **never** withdraw funds or modify mandates.
 
-The MVP does **not** perform native ML-DSA verification inside the EVM contract.
+---
 
-1. An agent signs a canonical payment request using ML-DSA-65.
-2. An off-chain verifier checks the signature, registered public key, request freshness and mandate binding.
-3. A restricted verifier key signs an EIP-712 authorization attestation.
-4. The smart contract validates that ECDSA attestation and independently enforces the mandate and vault rules before transferring tokens.
+## QDay Aevum Testnet Deployment (`44005`)
 
-This is a **hybrid authorization design**, not a trustless on-chain post-quantum verifier and not a claim that the entire system is quantum-proof. The verifier/attestation key is a trust assumption and must be tightly scoped, monitored and revocable.
+| Component | Address / Endpoint |
+|---|---|
+| **Network** | QDay Aevum Testnet (`Chain ID: 44005`) |
+| **RPC** | `https://rpc-test.qday.info` |
+| **Explorer** | `https://explorer-test.qday.info` |
+| **Gas Token** | `tQDAY` |
+| **Test Stablecoin (`tUSD8`)** | [`0x456569838f1d43009A91ebA4263147Afd7233483`](https://explorer-test.qday.info/address/0x456569838f1d43009A91ebA4263147Afd7233483) |
+| **QrygentVault** | [`0x22e3CF5439069D808dB3FbDA773A42AfDc641656`](https://explorer-test.qday.info/address/0x22e3CF5439069D808dB3FbDA773A42AfDc641656) |
+| **Owner** | `0x7dC2F19035404dAECAA2b80d5CBe51B74C7F72F9` |
+| **Verifier Signer** | `0x06291EfD362f0ab430f86caE37Df463315a5C55f` |
 
-## Repository layout
+> Testnet assets (`tQDAY`, `tUSD8`) have no real-world value.
+
+---
+
+## Architecture Overview
 
 ```text
-qrygent/
-├── frontend/                 # React + TypeScript application
-├── contracts/                # Solidity + Foundry
-├── pqc-service/              # ML-DSA verification service
-├── docs/                     # Product, architecture, API and security docs
-├── .github/
-│   ├── ISSUE_TEMPLATE/
-│   └── PULL_REQUEST_TEMPLATE.md
-├── .gitignore
+┌─────────────────────┐       EIP-191 / tx         ┌─────────────────────┐
+│ React + TypeScript  │ ─────────────────────────► │   QrygentVault      │
+│ Owner Dashboard     │                            │  (Solidity / EVM)   │
+└──────────┬──────────┘                            └──────────▲──────────┘
+           │                                                  │
+           │ register / verify / inspect                      │ executePayment(req, att, sig)
+           ▼                                                  │
+┌─────────────────────┐     ML-DSA-65 signed req   ┌──────────┴──────────┐
+│   Agent CLI / SDK   │ ─────────────────────────► │    pqc-service      │
+│  (Local Key Custody)│                            │ ML-DSA-65 + EIP-712 │
+└─────────────────────┘                            └─────────────────────┘
+```
+
+### Repository Layout
+
+```text
+Qrygent/
+├── contracts/                # Foundry + Solidity (QrygentVault, tests, deploy script)
+├── pqc-service/              # Off-chain ML-DSA-65 verifier, EIP-712 signer, CLI & benchmarks
+├── frontend/                 # React + TypeScript + Tailwind + wagmi/viem dashboard
+├── docs/                     # PRD, Architecture, API spec, Security model, ADRs, Test vectors
+├── .env.example              # Root environment template
 ├── CONTRIBUTING.md
-├── LICENSE
+├── LICENSE                   # Apache-2.0
 └── README.md
 ```
 
-## Current status
+---
 
-- **`frontend/`**: React + TypeScript + Tailwind CSS + `wagmi`/`viem` application scaffolded on `feat/frontend-foundation`. See [`frontend/README.md`](frontend/README.md) and [`docs/FRONTEND_INTEGRATION_REQUIREMENTS.md`](docs/FRONTEND_INTEGRATION_REQUIREMENTS.md) for active integration boundaries and pending contract/API dependencies.
-- **`contracts/` & `pqc-service/`**: Pending implementation; deployed addresses and supported network configuration must be updated only after they are tested and verified.
+## Key Components
 
-## Environment configuration
+### 1. `contracts/` — `QrygentVault` (Solidity `^0.8.24`)
+- **Ownership & Custody:** `Ownable2Step`, `ReentrancyGuard`, `SafeERC20`, per-token `vaultBalances`, fee-on-transfer-aware `deposit()`, owner-only `withdraw()`, and `recoverExcessToken()` for directly transferred tokens.
+- **Mandates:** `createMandate()`, `updateMandate()`, and `revokeMandate()` enforcing `agentId`, `token`, recipient allowlists, `maxPerPayment`, `totalBudget`, `spent`, and `expiry`.
+- **Execution & Replay Protection:** `executePayment(req, att, verifierSig)` validates `block.chainid`, `address(this)`, request & attestation deadlines (`att.deadline <= req.deadline`), non-zero per-agent nonces (`usedNonces[agentId][nonce]`), `usedDigests[requestDigest]`, EIP-712 `PaymentAttestation` signature, and all mandate rules before transferring tokens.
+- **Cross-Language Parity:** `computeRequestDigest()` matches `pqc-service/src/protocol/canonical.ts` and `docs/CANONICAL_TEST_VECTOR.json`.
 
-Copy [`.env.example`](.env.example) to `.env` (untracked) and populate verified public values only:
+### 2. `pqc-service/` — Off-Chain ML-DSA-65 Verifier (Node + TypeScript)
+- **Post-Quantum Cryptography:** `@noble/post-quantum` (`ml_dsa65`, NIST FIPS 204) enforcing exact `1,952`-byte public keys and `3,309`-byte signatures.
+- **EIP-712 Bridge:** `viem` ECDSA signer issuing `PaymentAttestation` typed data with configurable short TTL (`MAX_ATTESTATION_TTL_SECONDS=120`).
+- **Owner-Authenticated Key Registry:** `POST /v1/agents/register`, `/rotate`, and `/revoke` verified via owner EVM wallet EIP-191 personal signatures.
+- **API Endpoints:**
+  - `GET /v1/health`
+  - `POST /v1/payments/verify`
+  - `GET /v1/agents`, `POST /v1/agents/register`, `POST /v1/agents/:agentId/rotate`, `POST /v1/agents/:agentId/revoke`
+  - `GET /v1/security/events`
+  - `GET /v1/benchmarks` (serves `pqc-service/benchmarks/latest.json`)
 
-```env
-VITE_CHAIN_ID=
-VITE_RPC_URL=
-VITE_EXPLORER_URL=
-VITE_TOKEN_ADDRESS=
-VITE_VAULT_ADDRESS=
-VITE_PQC_SERVICE_BASE_URL=http://127.0.0.1:8000
-PQC_SERVICE_BASE_URL=http://127.0.0.1:8000
-VITE_WALLET_CONNECT_PROJECT_ID=
+### 3. `frontend/` — Owner Control & Observability Dashboard
+- **Stack:** React 19, TypeScript, Tailwind CSS v4, `wagmi` + `viem`, React Router, TanStack Query.
+- **Wallet Support:** Injected EIP-6963 browser wallets + optional WalletConnect / Reown (`WALLET_CONNECT_PROJECT_ID`).
+- **Pages:** Overview, Vault (`approve` + `deposit` / `withdraw`), Agents & ML-DSA, Mandates, Payments, Security (Layer 1 PQC Verifier + Layer 2 Smart Contract), Benchmarks, and Settings/Diagnostics.
+
+---
+
+## Getting Started
+
+### Prerequisites
+- Node.js `>= 20`
+- Foundry (`forge`, `cast`) for `contracts/`
+
+### 1. Environment Configuration
+Copy `.env.example` to `.env` at the repo root and `pqc-service/.env.example` to `pqc-service/.env`:
+
+```bash
+cp .env.example .env
+cp pqc-service/.env.example pqc-service/.env
 ```
 
-> **Important:** Any `VITE_*` variable is exposed in public frontend bundles. Never place private keys, verifier signing keys, wallet seed phrases, or API secrets in frontend environment variables. The frontend validates all public `VITE_*` variables at startup and surfaces actionable diagnostics under **Settings** without silently mocking missing services.
+- **Root `.env`:** Set `VITE_CHAIN_ID`, `VITE_RPC_URL`, `VITE_EXPLORER_URL`, `VITE_TOKEN_ADDRESS`, `VITE_VAULT_ADDRESS`, `VITE_PQC_SERVICE_BASE_URL`, and optionally `WALLET_CONNECT_PROJECT_ID` (unprefixed so Vite does not expose it in `VITE_*`).
+- **`pqc-service/.env`:** Set `VERIFIER_ATTESTATION_PRIVATE_KEY` (dedicated testnet verifier key), `EXPECTED_CHAIN_ID`, and `EXPECTED_VAULT_ADDRESS`.
 
-## Getting started
+> Never commit `.env`, `pqc-service/.env`, private keys, or seed phrases.
 
-The implementation directories are initially placeholders. Before running services:
+### 2. Run `pqc-service`
+```bash
+npm --prefix pqc-service install
+npm --prefix pqc-service run dev
+```
 
-1. Read [`docs/PRD.md`](docs/PRD.md).
-2. Read [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
-3. Agree and version the payload and attestation schemas in [`docs/API.md`](docs/API.md).
-4. Review [`docs/SECURITY.md`](docs/SECURITY.md) and the open decisions in [`docs/DECISIONS.md`](docs/DECISIONS.md).
-5. Follow [`CONTRIBUTING.md`](CONTRIBUTING.md).
+### 3. Run `frontend`
+```bash
+npm --prefix frontend install
+npm --prefix frontend run dev
+```
 
-## Development principles
+### 4. Run Agent Simulator CLI (Optional)
+```bash
+npm --prefix pqc-service run agent:cli
+```
 
-- Never implement cryptographic primitives ourselves. Use maintained, vetted libraries.
-- Never commit private keys, seed phrases, API tokens, `.env` files or production credentials.
-- Never trust frontend validation as an enforcement boundary.
-- The contract must independently enforce all financial constraints.
-- Fail closed when verification, key lookup, freshness checks or attestation validation fail.
-- Keep testnet addresses and chain configuration in an explicit, verified deployment configuration. Do not assume example values are correct.
-- Label simulations and testnet assets clearly. Test tokens have no represented real-world value.
+---
 
-## Team
+## Testing & Verification
 
-| Area | Owner |
-|---|---|
-| Product, frontend and PQC | Product / Frontend / PQC Lead |
-| Solidity, vault and chain integration | Smart Contract / Blockchain Lead |
-| Architecture, protocol, integration and security review | Shared |
+### Smart Contracts (`contracts/`)
+```bash
+cd contracts
+forge fmt --check
+forge build
+forge test --fuzz-runs 10000
+forge coverage
+```
+- **Suite:** 35 tests passing (25 unit/security tests in `QrygentVault.t.sol`, 9 edge/fuzz tests in `QrygentVaultEdgeAndInvariant.t.sol` with 10,000 fuzz runs, and 1 stateful invariant suite with 256 runs / 128,000 calls / 0 reverts).
+- **Coverage (`src/QrygentVault.sol`):** 100.00% lines (`122/122`), 100.00% functions (`14/14`).
 
-See [`docs/WORKPLAN.md`](docs/WORKPLAN.md) for deliverables and milestones.
+### PQC Verifier Service (`pqc-service/`)
+```bash
+npm --prefix pqc-service run typecheck
+npm --prefix pqc-service test
+npm --prefix pqc-service run bench
+```
+- **Suite:** 9/9 unit & HTTP integration tests passing.
+
+### Frontend (`frontend/`)
+```bash
+npm --prefix frontend run typecheck
+npm --prefix frontend run build
+```
+
+---
+
+## Documentation
+- [PRD](docs/PRD.md)
+- [Architecture](docs/ARCHITECTURE.md)
+- [Protocol & API Spec](docs/API.md)
+- [Security Model & Threat Register](docs/SECURITY.md)
+- [Benchmarks](docs/BENCHMARKS.md)
+- [Canonical Test Vector](docs/CANONICAL_TEST_VECTOR.json)
+- [Architecture Decisions (ADRs)](docs/DECISIONS.md)
+- [Frontend Integration Requirements](docs/FRONTEND_INTEGRATION_REQUIREMENTS.md)
 
 ## License
-
-Licensed under the Apache License, Version 2.0. See [`LICENSE`](LICENSE).
+Licensed under the Apache License, Version 2.0. See [LICENSE](LICENSE).
