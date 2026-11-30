@@ -20,7 +20,7 @@ import {
   paymentVerificationEnvelopeSchema,
   SUPPORTED_PROTOCOL_VERSION,
 } from '../protocol/canonical.js';
-import { RegistryStore, type PublicAgentRecord } from '../store/registry.js';
+import type { IRegistryStore, PublicAgentRecord } from '../store/registry.js';
 
 export type VerifyPaymentOutcome =
   | {
@@ -54,12 +54,12 @@ export interface VerifierConfig {
 }
 
 export class PaymentVerifierService {
-  readonly store: RegistryStore;
+  readonly store: IRegistryStore;
   readonly attestationSigner: Eip712AttestationSigner | null;
   readonly config: VerifierConfig;
 
   constructor(
-    store: RegistryStore,
+    store: IRegistryStore,
     attestationSigner: Eip712AttestationSigner | null,
     config: VerifierConfig = {},
   ) {
@@ -68,8 +68,8 @@ export class PaymentVerifierService {
     this.config = config;
   }
 
-  private reject(
-    httpStatus: 400 | 401 | 403 | 409 | 503,
+  private async reject(
+    httpStatus: 400 | 401 | 403 | 409 | 429 | 503,
     code: string,
     message: string,
     audit?: {
@@ -77,8 +77,8 @@ export class PaymentVerifierService {
       mandateId?: string;
       severity?: 'critical' | 'high' | 'medium' | 'info';
     },
-  ): VerifyPaymentOutcome {
-    this.store.recordSecurityEvent({
+  ): Promise<VerifyPaymentOutcome> {
+    await this.store.recordSecurityEvent({
       code,
       summary: message,
       agentId: audit?.agentId,
@@ -151,7 +151,7 @@ export class PaymentVerifierService {
       );
     }
 
-    if (this.store.isNonceConsumed(request.agentId, request.nonce)) {
+    if (await this.store.isNonceConsumed(request.agentId, request.nonce)) {
       return this.reject(
         409,
         'NONCE_ALREADY_USED',
@@ -160,7 +160,7 @@ export class PaymentVerifierService {
       );
     }
 
-    const agent = this.store.getAgent(request.agentId);
+    const agent = await this.store.getAgent(request.agentId);
     if (!agent) {
       return this.reject(
         401,
@@ -170,7 +170,7 @@ export class PaymentVerifierService {
       );
     }
 
-    const keyRecord = this.store.getAgentKey(request.agentId, request.keyId);
+    const keyRecord = await this.store.getAgentKey(request.agentId, request.keyId);
     if (!keyRecord) {
       return this.reject(
         401,
@@ -233,14 +233,28 @@ export class PaymentVerifierService {
     }
 
     const requestId = `req_${randomUUID().replace(/-/g, '').slice(0, 16)}`;
+    const claimed = await this.store.claimNonce(
+      request.agentId,
+      request.nonce,
+      requestId,
+      nowUnixSeconds,
+    );
+    if (!claimed) {
+      return this.reject(
+        409,
+        'NONCE_ALREADY_USED',
+        'Replay detected: this payment request nonce was claimed concurrently.',
+        { agentId: request.agentId, mandateId: request.mandateId, severity: 'critical' },
+      );
+    }
+
     const attestation = await this.attestationSigner.signAttestation(
       request,
       digest,
       nowUnixSeconds,
     );
 
-    this.store.markNonceConsumed(request.agentId, request.nonce, requestId, nowUnixSeconds);
-    this.store.recordSecurityEvent({
+    await this.store.recordSecurityEvent({
       code: 'PAYMENT_ATTESTED',
       summary: `Verified ML-DSA-65 signature for ${agent.label} and issued short-lived EIP-712 attestation.`,
       agentId: request.agentId,
@@ -300,7 +314,7 @@ export class PaymentVerifierService {
       signature: parsed.ownerSignature,
     });
     if (!ownerValid) {
-      this.store.recordSecurityEvent({
+      await this.store.recordSecurityEvent({
         code: 'UNAUTHORIZED_KEY_MUTATION',
         summary: `Rejected unauthenticated ML-DSA-65 key registration attempt for ${parsed.agentId}.`,
         agentId: parsed.agentId,
@@ -309,7 +323,7 @@ export class PaymentVerifierService {
       throw new Error('Invalid owner wallet signature for key registration.');
     }
 
-    const agent = this.store.registerAgent({
+    const agent = await this.store.registerAgent({
       agentId: parsed.agentId,
       label: parsed.label,
       owner: parsed.owner,
@@ -351,7 +365,7 @@ export class PaymentVerifierService {
       signature: parsed.ownerSignature,
     });
     if (!ownerValid) {
-      this.store.recordSecurityEvent({
+      await this.store.recordSecurityEvent({
         code: 'UNAUTHORIZED_KEY_MUTATION',
         summary: `Rejected unauthenticated ML-DSA-65 key rotation attempt for ${agentId}.`,
         agentId,
@@ -360,7 +374,7 @@ export class PaymentVerifierService {
       throw new Error('Invalid owner wallet signature for key rotation.');
     }
 
-    const agent = this.store.rotateAgentKey({
+    const agent = await this.store.rotateAgentKey({
       agentId,
       owner: parsed.owner,
       newKeyId: parsed.newKeyId,
@@ -380,7 +394,7 @@ export class PaymentVerifierService {
     const parsed = agentRevokeBodySchema.parse(rawBody);
     this.assertFreshTimestamp(parsed.timestamp, nowUnixSeconds);
 
-    const keyRecord = this.store.getAgentKey(agentId, parsed.keyId);
+    const keyRecord = await this.store.getAgentKey(agentId, parsed.keyId);
     if (!keyRecord) {
       throw new Error('Specified agent or keyId not found.');
     }
@@ -400,7 +414,7 @@ export class PaymentVerifierService {
       signature: parsed.ownerSignature,
     });
     if (!ownerValid) {
-      this.store.recordSecurityEvent({
+      await this.store.recordSecurityEvent({
         code: 'UNAUTHORIZED_KEY_MUTATION',
         summary: `Rejected unauthenticated ML-DSA-65 key revocation attempt for ${agentId}.`,
         agentId,
@@ -409,7 +423,7 @@ export class PaymentVerifierService {
       throw new Error('Invalid owner wallet signature for key revocation.');
     }
 
-    const agent = this.store.revokeAgentKey({
+    const agent = await this.store.revokeAgentKey({
       agentId,
       owner: parsed.owner,
       keyId: parsed.keyId,

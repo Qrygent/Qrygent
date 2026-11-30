@@ -61,20 +61,108 @@ export interface SecurityAuditEvent {
   severity: 'critical' | 'high' | 'medium' | 'info';
 }
 
+export interface RegisterAgentParams {
+  agentId: Hex;
+  label: string;
+  owner: Address;
+  keyId: Hex;
+  publicKeyHex: Hex;
+  fingerprint: string;
+  nowUnix?: number;
+}
+
+export interface RotateAgentKeyParams {
+  agentId: Hex;
+  owner: Address;
+  newKeyId: Hex;
+  newPublicKeyHex: Hex;
+  newFingerprint: string;
+  nowUnix?: number;
+}
+
+export interface RevokeAgentKeyParams {
+  agentId: Hex;
+  owner: Address;
+  keyId: Hex;
+  reason?: string;
+  nowUnix?: number;
+}
+
+export type SecurityEventInput = Omit<SecurityAuditEvent, 'id' | 'timestamp' | 'layer'> & {
+  timestamp?: number;
+};
+
+export interface IRegistryStore {
+  readonly storageMode: 'local_file' | 'memory' | 'upstash_redis';
+  listAgents(): Promise<PublicAgentRecord[]>;
+  getAgent(agentId: Hex): Promise<StoredAgentRecord | undefined>;
+  getAgentKey(agentId: Hex, keyId: Hex): Promise<StoredKeyRecord | undefined>;
+  registerAgent(params: RegisterAgentParams): Promise<PublicAgentRecord>;
+  rotateAgentKey(params: RotateAgentKeyParams): Promise<PublicAgentRecord>;
+  revokeAgentKey(params: RevokeAgentKeyParams): Promise<PublicAgentRecord>;
+  isNonceConsumed(agentId: Hex, nonce: Hex): Promise<boolean>;
+  /** Atomically claims a per-agent nonce. Returns false if already consumed. */
+  claimNonce(agentId: Hex, nonce: Hex, requestId: string, nowUnix?: number): Promise<boolean>;
+  recordSecurityEvent(input: SecurityEventInput): Promise<SecurityAuditEvent>;
+  listSecurityEvents(limit?: number): Promise<SecurityAuditEvent[]>;
+}
+
+export function buildAgentNonceKey(agentId: Hex, nonce: Hex): string {
+  return `${agentId.toLowerCase()}:${nonce.toLowerCase()}`;
+}
+
+export function toPublicAgentRecord(a: StoredAgentRecord): PublicAgentRecord {
+  return {
+    agentId: a.agentId,
+    label: a.label,
+    owner: a.owner,
+    algorithm: a.algorithm,
+    activeKeyId: a.activeKeyId,
+    publicKeyFingerprint: a.publicKeyFingerprint,
+    keyStatus: a.keyStatus,
+    registeredAt: a.registeredAt,
+    rotationHistory: a.rotationHistory.map((k) => ({
+      keyId: k.keyId,
+      fingerprint: k.fingerprint,
+      algorithm: k.algorithm,
+      registeredAt: k.registeredAt,
+      revokedAt: k.revokedAt,
+      status: k.status,
+    })),
+    assignedMandateIds: a.assignedMandateIds,
+  };
+}
+
+export function createSecurityEvent(input: SecurityEventInput): SecurityAuditEvent {
+  return {
+    id: `evt_${randomUUID().slice(0, 12)}`,
+    timestamp: input.timestamp ?? Math.floor(Date.now() / 1000),
+    layer: 'PQC_VERIFIER',
+    code: input.code,
+    summary: input.summary,
+    agentId: input.agentId,
+    mandateId: input.mandateId,
+    requestId: input.requestId,
+    severity: input.severity,
+  };
+}
+
 interface PersistedState {
   agents: Record<string, StoredAgentRecord>;
   consumedNonces: Record<string, { requestId: string; consumedAt: number }>;
   securityEvents: SecurityAuditEvent[];
 }
 
-const MAX_SECURITY_EVENTS = 200;
+export const MAX_SECURITY_EVENTS = 200;
 
-export class RegistryStore {
+export class RegistryStore implements IRegistryStore {
+  readonly storageMode: 'local_file' | 'memory';
   private state: PersistedState;
   private readonly filePath: string | null;
 
   constructor(filePath: string | null = null) {
     this.filePath = filePath;
+    this.storageMode = filePath ? 'local_file' : 'memory';
     this.state = {
       agents: {},
       consumedNonces: {},
@@ -100,49 +188,23 @@ export class RegistryStore {
     writeFileSync(this.filePath, JSON.stringify(this.state, null, 2), 'utf8');
   }
 
-  listAgents(): PublicAgentRecord[] {
+  async listAgents(): Promise<PublicAgentRecord[]> {
     return Object.values(this.state.agents)
       .sort((a, b) => b.registeredAt - a.registeredAt)
-      .map((a) => ({
-        agentId: a.agentId,
-        label: a.label,
-        owner: a.owner,
-        algorithm: a.algorithm,
-        activeKeyId: a.activeKeyId,
-        publicKeyFingerprint: a.publicKeyFingerprint,
-        keyStatus: a.keyStatus,
-        registeredAt: a.registeredAt,
-        rotationHistory: a.rotationHistory.map((k) => ({
-          keyId: k.keyId,
-          fingerprint: k.fingerprint,
-          algorithm: k.algorithm,
-          registeredAt: k.registeredAt,
-          revokedAt: k.revokedAt,
-          status: k.status,
-        })),
-        assignedMandateIds: a.assignedMandateIds,
-      }));
+      .map(toPublicAgentRecord);
   }
 
-  getAgent(agentId: Hex): StoredAgentRecord | undefined {
+  async getAgent(agentId: Hex): Promise<StoredAgentRecord | undefined> {
     return this.state.agents[agentId.toLowerCase()];
   }
 
-  getAgentKey(agentId: Hex, keyId: Hex): StoredKeyRecord | undefined {
-    const agent = this.getAgent(agentId);
+  async getAgentKey(agentId: Hex, keyId: Hex): Promise<StoredKeyRecord | undefined> {
+    const agent = await this.getAgent(agentId);
     if (!agent) return undefined;
     return agent.rotationHistory.find((k) => k.keyId.toLowerCase() === keyId.toLowerCase());
   }
 
-  registerAgent(params: {
-    agentId: Hex;
-    label: string;
-    owner: Address;
-    keyId: Hex;
-    publicKeyHex: Hex;
-    fingerprint: string;
-    nowUnix?: number;
-  }): PublicAgentRecord {
+  async registerAgent(params: RegisterAgentParams): Promise<PublicAgentRecord> {
     const key = params.agentId.toLowerCase();
     if (this.state.agents[key]) {
       throw new Error('Agent ID is already registered. Use key rotation to update keys.');
@@ -158,7 +220,7 @@ export class RegistryStore {
       status: 'active',
     };
 
-    this.state.agents[key] = {
+    const record: StoredAgentRecord = {
       agentId: key as Hex,
       label: params.label,
       owner: params.owner,
@@ -170,8 +232,9 @@ export class RegistryStore {
       rotationHistory: [keyEntry],
       assignedMandateIds: [],
     };
+    this.state.agents[key] = record;
 
-    this.recordSecurityEvent({
+    await this.recordSecurityEvent({
       code: 'KEY_REGISTERED',
       summary: `Registered ML-DSA-65 public key ${keyEntry.fingerprint.slice(0, 22)}… for agent ${params.label}.`,
       agentId: key,
@@ -179,17 +242,10 @@ export class RegistryStore {
     });
 
     this.persist();
-    return this.listAgents().find((a) => a.agentId === key)!;
+    return toPublicAgentRecord(record);
   }
 
-  rotateAgentKey(params: {
-    agentId: Hex;
-    owner: Address;
-    newKeyId: Hex;
-    newPublicKeyHex: Hex;
-    newFingerprint: string;
-    nowUnix?: number;
-  }): PublicAgentRecord {
+  async rotateAgentKey(params: RotateAgentKeyParams): Promise<PublicAgentRecord> {
     const key = params.agentId.toLowerCase();
     const agent = this.state.agents[key];
     if (!agent) {
@@ -223,7 +279,7 @@ export class RegistryStore {
     agent.publicKeyFingerprint = newEntry.fingerprint;
     agent.keyStatus = 'active';
 
-    this.recordSecurityEvent({
+    await this.recordSecurityEvent({
       code: 'KEY_ROTATED',
       summary: `Rotated ML-DSA-65 key for agent ${agent.label} to ${newEntry.fingerprint.slice(0, 22)}….`,
       agentId: key,
@@ -231,16 +287,10 @@ export class RegistryStore {
     });
 
     this.persist();
-    return this.listAgents().find((a) => a.agentId === key)!;
+    return toPublicAgentRecord(agent);
   }
 
-  revokeAgentKey(params: {
-    agentId: Hex;
-    owner: Address;
-    keyId: Hex;
-    reason?: string;
-    nowUnix?: number;
-  }): PublicAgentRecord {
+  async revokeAgentKey(params: RevokeAgentKeyParams): Promise<PublicAgentRecord> {
     const key = params.agentId.toLowerCase();
     const agent = this.state.agents[key];
     if (!agent) {
@@ -265,7 +315,7 @@ export class RegistryStore {
       agent.keyStatus = 'revoked';
     }
 
-    this.recordSecurityEvent({
+    await this.recordSecurityEvent({
       code: 'REVOKED_KEY',
       summary: `Revoked ML-DSA-65 key ${target.fingerprint.slice(0, 22)}… for ${agent.label}${params.reason ? ` (${params.reason})` : ''}.`,
       agentId: key,
@@ -273,42 +323,30 @@ export class RegistryStore {
     });
 
     this.persist();
-    return this.listAgents().find((a) => a.agentId === key)!;
+    return toPublicAgentRecord(agent);
   }
 
-  private nonceKey(agentId: Hex, nonce: Hex): string {
-    return `${agentId.toLowerCase()}:${nonce.toLowerCase()}`;
+  async isNonceConsumed(agentId: Hex, nonce: Hex): Promise<boolean> {
+    return Boolean(this.state.consumedNonces[buildAgentNonceKey(agentId, nonce)]);
   }
 
-  isNonceConsumed(agentId: Hex, nonce: Hex): boolean {
-    return Boolean(this.state.consumedNonces[this.nonceKey(agentId, nonce)]);
-  }
-
-  markNonceConsumed(
+  async claimNonce(
     agentId: Hex,
     nonce: Hex,
     requestId: string,
     nowUnix = Math.floor(Date.now() / 1000),
-  ) {
-    this.state.consumedNonces[this.nonceKey(agentId, nonce)] = {
-      requestId,
-      consumedAt: nowUnix,
-    };
+  ): Promise<boolean> {
+    const key = buildAgentNonceKey(agentId, nonce);
+    if (this.state.consumedNonces[key]) {
+      return false;
+    }
+    this.state.consumedNonces[key] = { requestId, consumedAt: nowUnix };
     this.persist();
+    return true;
   }
 
-  recordSecurityEvent(input: Omit<SecurityAuditEvent, 'id' | 'timestamp' | 'layer'> & { timestamp?: number }) {
-    const event: SecurityAuditEvent = {
-      id: `evt_${randomUUID().slice(0, 12)}`,
-      timestamp: input.timestamp ?? Math.floor(Date.now() / 1000),
-      layer: 'PQC_VERIFIER',
-      code: input.code,
-      summary: input.summary,
-      agentId: input.agentId,
-      mandateId: input.mandateId,
-      requestId: input.requestId,
-      severity: input.severity,
-    };
+  async recordSecurityEvent(input: SecurityEventInput): Promise<SecurityAuditEvent> {
+    const event = createSecurityEvent(input);
     this.state.securityEvents.unshift(event);
     if (this.state.securityEvents.length > MAX_SECURITY_EVENTS) {
       this.state.securityEvents.length = MAX_SECURITY_EVENTS;
@@ -317,7 +355,7 @@ export class RegistryStore {
     return event;
   }
 
-  listSecurityEvents(limit = 50): SecurityAuditEvent[] {
+  async listSecurityEvents(limit = 50): Promise<SecurityAuditEvent[]> {
     return this.state.securityEvents.slice(0, Math.max(1, Math.min(limit, MAX_SECURITY_EVENTS)));
   }
 }

@@ -1,4 +1,5 @@
-import { Cpu, RefreshCw, ShieldAlert, ShieldCheck } from 'lucide-react';
+import { Cpu, ExternalLink, RefreshCw, ShieldAlert, ShieldCheck } from 'lucide-react';
+import { buildExplorerTxUrl } from '../config/chain';
 import { envConfig } from '../config/env';
 import { formatUtcTimestamp, truncateHex } from '../domain/units';
 import { useSecurityEvents, useVerifierHealth } from '../hooks/useQrygentData';
@@ -89,11 +90,12 @@ export function SecurityPage() {
             onClick={() => {
               void healthQuery.refetch();
               void verifierEvents.refetch();
+              void contractEvents.refetch();
             }}
             className="inline-flex items-center gap-2 px-4 py-2.5 border border-[#141412] bg-white font-mono text-xs uppercase tracking-wider cursor-pointer hover:bg-[#ECEAE3]"
           >
             <RefreshCw
-              className={`w-3.5 h-3.5 ${healthQuery.isFetching || verifierEvents.isFetching ? 'animate-spin' : ''}`}
+              className={`w-3.5 h-3.5 ${healthQuery.isFetching || verifierEvents.isFetching || contractEvents.isFetching ? 'animate-spin' : ''}`}
             />
             Refresh Telemetry
           </button>
@@ -213,6 +215,58 @@ export function SecurityPage() {
               missing={contractEvents.data.missing}
               owner={contractEvents.data.owner}
             />
+          ) : contractEvents.data?.status === 'error' ? (
+            <ErrorAlert
+              title="Unable to Read On-Chain Security Events"
+              message={contractEvents.data.message}
+            />
+          ) : contractEvents.data?.status === 'ready' ? (
+            contractEvents.data.data.length === 0 ? (
+              <LedgerCard className="p-6 text-xs text-[#5F5E56]">
+                Connected to QrygentVault. Zero on-chain security events have been emitted yet.
+              </LedgerCard>
+            ) : (
+              <LedgerCard className="divide-y divide-[#141412]/10">
+                {contractEvents.data.data.slice(0, 12).map((evt) => {
+                  const txUrl = evt.txHash ? buildExplorerTxUrl(evt.txHash) : null;
+                  return (
+                    <div key={evt.id} className="p-4 space-y-1.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <ZoneBadge
+                          tone={
+                            evt.severity === 'critical' || evt.severity === 'high'
+                              ? 'error'
+                              : evt.severity === 'medium'
+                                ? 'warning'
+                                : 'vault'
+                          }
+                        >
+                          {evt.code}
+                        </ZoneBadge>
+                        {evt.txHash ? (
+                          txUrl ? (
+                            <a
+                              href={txUrl}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="inline-flex items-center gap-1 font-mono text-[10px] text-[#2B59C3] hover:underline"
+                            >
+                              {truncateHex(evt.txHash, 6, 4)}
+                              <ExternalLink className="w-3 h-3" />
+                            </a>
+                          ) : (
+                            <span className="font-mono text-[10px] text-[#5F5E56]">
+                              {truncateHex(evt.txHash, 6, 4)}
+                            </span>
+                          )
+                        ) : null}
+                      </div>
+                      <p className="text-xs text-[#141412]">{evt.summary}</p>
+                    </div>
+                  );
+                })}
+              </LedgerCard>
+            )
           ) : null}
         </section>
       </div>

@@ -1,49 +1,28 @@
 # Frontend Integration Requirements & Dependency Tracker
 
-**Last updated:** 2026-11-25  
-**Branches:** `feat/frontend-foundation` (pushed) · `feat/mldsa-verifier` (PQC service + live frontend PQC wiring)  
+**Last updated:** 2026-11-30  
+**Branch:** `feat/vercel-and-onchain-integration` (branched from `main` @ `f3f7c8d`)  
 **Policy:** No silent mocking. Every unconfigured or unavailable external dependency renders an explicit, actionable state in the UI and is tracked below.
 
 ## Integration Status Matrix
 
 | Dependency | Required Information / Artifact | Responsible Party | Status | Affected Frontend Surfaces |
 |---|---|---|---|---|
-| **PQC Verifier API (Core)** | Implemented in `pqc-service/` (`@noble/post-quantum` NIST FIPS 204 `ml_dsa65` + `viem` ECDSA EIP-712 signer): `GET /v1/health`, `POST /v1/payments/verify` | Product / Frontend / PQC Lead | **Ready (Implemented & Wired)** | Live `/v1/health` monitor, Payment Authorization Inspector |
-| **Agent & ML-DSA Key Registry** | Implemented in `pqc-service/` with owner EIP-191 wallet signature authentication: `GET /v1/agents`, `POST /v1/agents/register`, `POST /v1/agents/:agentId/rotate`, `POST /v1/agents/:agentId/revoke` | Product / Frontend / PQC Lead (joint contract review if on-chain mirror added) | **Ready (Implemented & Wired)** | Agents & PQC Identity page (live listing, rotation history, owner-signed register/revoke) |
-| **PQC Verifier Security Audit Log** | Implemented in `pqc-service/`: `GET /v1/security/events` recording real rejections & key lifecycle events | Product / Frontend / PQC Lead | **Ready (Implemented & Wired)** | Overview recent security events, Security & PQC Monitoring Layer 1 feed |
-| **Cryptographic Benchmarks** | Real measured benchmark runner (`npm --prefix pqc-service run bench`), `docs/BENCHMARKS.md`, `pqc-service/benchmarks/latest.json`, and `GET /v1/benchmarks` | Product / Frontend / PQC Lead | **Ready (Measured & Wired)** | Cryptographic Benchmarks page (live API + local JSON loader) |
-| **Agent Signer CLI Simulator** | Implemented in `pqc-service/src/cli/agentSimulator.ts` (local untracked `.qrygent-local/` key custody + deterministic tamper flags) | Product / Frontend / PQC Lead | **Ready** | Generates real ML-DSA-65 signed payment envelopes for `/payments` |
-| **Wallet Connection** | Injected EIP-6963 browser wallets (MetaMask, Rabby, etc.) via `wagmi` + `useSignMessage` for owner key auth | Product / Frontend Lead | **Ready (Injected) / Optional (WalletConnect)** | AppShell wallet connect, Settings, Owner EIP-191 key signing |
-| **Target EVM Testnet** | Verified Aevum EVM testnet `VITE_CHAIN_ID`, `VITE_RPC_URL`, `VITE_EXPLORER_URL`, native token symbol/decimals | Smart Contract / Blockchain Lead | **Pending** | Wallet chain validation, network display, block explorer links |
-| **Test Token (ERC-20)** | Verified `VITE_TOKEN_ADDRESS`, confirmed on-chain `decimals` and `symbol` | Smart Contract / Blockchain Lead | **Pending** | Wallet token balance, ERC-20 `approve` flow, Vault deposits |
-| **Vault Smart Contract** | Deployed `VITE_VAULT_ADDRESS`, frozen Solidity ABI (functions, structs, events, custom errors), confirmation of EIP-712 `PaymentAttestation` struct & ADR-006 | Smart Contract / Blockchain Lead | **Pending** | Overview balances, Vault deposit/withdraw, Mandate CRUD, on-chain payment execution & Layer 2 security events |
-| **Payment Submission Flow (ADR-007)** | Final decision between owner-wallet contract submission (`wagmi` `writeContract`) vs. backend relayer endpoint | Shared (Product/PQC + Contract Lead) | **Open (ADR-007)** | Final execution step in Payment Authorization Inspector |
+| **Target EVM Testnet (QDay Aevum)** | Verified `VITE_CHAIN_ID=44005`, `VITE_RPC_URL=https://rpc-test.qday.info`, `VITE_EXPLORER_URL=https://explorer-test.qday.info`, native `tQDAY` (18 dec) | Smart Contract / Blockchain Lead | **Ready (Deployed & Verified)** | Wallet chain validation, network switcher, explorer links |
+| **Test Token (ERC-20)** | Verified `VITE_TOKEN_ADDRESS` (`tUSD8`) read dynamically via `ERC20_ABI` (`symbol`, `decimals`, `balanceOf`, `allowance`, `approve`) | Smart Contract / Blockchain Lead | **Ready (Wired)** | Wallet balance, ERC-20 approve, Vault deposits |
+| **Vault Smart Contract (`QrygentVault.sol`)** | Deployed on Chain `44005` at `0x22e3cf5439069d808db3fbda773a42afdc641656`; frozen ABI `QRYGENT_VAULT_ABI` (`FROZEN_V1_1`) matching 5-field EIP-712 `PaymentAttestation` byte-for-byte | Smart Contract / Blockchain Lead | **Ready (Deployed & Fully Wired)** | Overview balances & activity, Vault deposit/withdraw, Mandate create/revoke & live list, Payment `executePayment` & history, Security Layer 2 feed |
+| **PQC Verifier API (Core & Serverless)** | Implemented in `pqc-service/` + Vercel `api/v1.ts` (`@noble/post-quantum` FIPS 204 `ml_dsa65` + `viem` EIP-712 signer + Upstash Redis REST persistence) | Product / Frontend / PQC Lead | **Ready (Implemented & Wired)** | Live `/v1/health`, Payment Authorization Inspector (`POST /v1/payments/verify`) |
+| **Agent & ML-DSA Key Registry** | Owner EIP-191 signed `GET/POST /v1/agents*` (register, rotate, revoke) backed by local JSON or Upstash Redis | Product / Frontend / PQC Lead | **Ready (Implemented & Wired)** | Agents & PQC Identity page, Mandate live registered-agent selector |
+| **PQC Verifier Security Audit Log** | `GET /v1/security/events` recording off-chain rejections & key lifecycle events | Product / Frontend / PQC Lead | **Ready (Implemented & Wired)** | Overview recent security events, Security Layer 1 feed |
+| **Cryptographic Benchmarks** | Measured ML-DSA-65 vs. ECDSA dataset (`docs/BENCHMARKS.md`, `pqc-service/benchmarks/latest.json`, `GET /v1/benchmarks`, bundled in Vercel) | Product / Frontend / PQC Lead | **Ready (Measured & Wired)** | Cryptographic Benchmarks page |
+| **Payment Submission Flow (ADR-007)** | Direct connected-wallet submission via `wagmi` `writeContractAsync` to `QrygentVault.executePayment(req, att, verifierSig)` | Shared (Product/PQC + Contract Lead) | **Ready (Wired in PaymentsPage)** | Final on-chain execution step in Payment Authorization Inspector |
+| **Wallet Connection** | Injected EIP-6963 browser wallets + optional Reown / WalletConnect QR (`VITE_WALLET_CONNECT_PROJECT_ID` / `WALLET_CONNECT_PROJECT_ID`) | Shared | **Ready** | AppShell wallet connect, Settings, Owner EIP-191 signing & on-chain writes |
 
-## Frontend Environment Contract
+## Deployed QDay Aevum Testnet Reference (`contracts/broadcast/DeployQrygent.s.sol/44005/run-latest.json`)
 
-Public browser-safe variables validated at startup in `frontend/src/config/env.ts`:
-
-```env
-VITE_CHAIN_ID=
-VITE_RPC_URL=
-VITE_TOKEN_ADDRESS=
-VITE_VAULT_ADDRESS=
-VITE_EXPLORER_URL=
-VITE_PQC_SERVICE_BASE_URL=http://127.0.0.1:8000
-VITE_WALLET_CONNECT_PROJECT_ID=
-```
-
-## PQC Service Server-Side Environment Contract (`pqc-service/.env.example`)
-
-Server-side only — NEVER expose `VERIFIER_ATTESTATION_PRIVATE_KEY` in frontend env vars or Git:
-
-```env
-PORT=8000
-HOST=127.0.0.1
-CORS_ORIGIN=http://localhost:5173
-VERIFIER_ATTESTATION_PRIVATE_KEY=
-EXPECTED_CHAIN_ID=
-EXPECTED_VAULT_ADDRESS=
-MAX_ATTESTATION_TTL_SECONDS=120
-REGISTRY_STORE_PATH=./data/registry-store.json
-```
+- **Chain ID:** `44005` (`0xabe5`)
+- **QrygentVault Address:** `0x22e3cf5439069d808db3fbda773a42afdc641656`
+- **Deploy Tx:** `0x5b2208951e00c08dde3441f855bf925aef3649d03886e64d9165cc6e9727a491`
+- **Initial Owner:** `0x7dC2F19035404dAECAA2b80d5CBe51B74C7F72F9`
+- **Initial Verifier Signer:** `0x06291EfD362f0ab430f86caE37Df463315a5C55f`
+- *(Ensure `VERIFIER_ATTESTATION_PRIVATE_KEY` in `pqc-service/.env` / Vercel corresponds to `verifierSigner`, or rotate `setVerifierSigner(newVerifier)` from the owner wallet.)*

@@ -1,11 +1,22 @@
 import { useState, type FormEvent } from 'react';
-import { isAddress } from 'viem';
-import { Lock, Plus, Trash2 } from 'lucide-react';
+import { useQueryClient } from '@tanstack/react-query';
+import { isAddress, keccak256, toHex, type Address, type Hex } from 'viem';
+import { usePublicClient, useWriteContract } from 'wagmi';
+import { Ban, CheckCircle2, ExternalLink, Lock, Plus, RefreshCw, Trash2 } from 'lucide-react';
+import { buildExplorerTxUrl } from '../config/chain';
 import { envConfig } from '../config/env';
-import { formatBaseUnits, formatCountdown, parseDecimalToBaseUnits, truncateHex } from '../domain/units';
+import {
+  formatBaseUnits,
+  formatCountdown,
+  parseDecimalToBaseUnits,
+  truncateHex,
+} from '../domain/units';
 import type { MandateRecord } from '../domain/types';
-import { useAgents, useMandates } from '../hooks/useQrygentData';
-import { VAULT_CONTRACT_INTEGRATION } from '../services/contracts/vaultInterface';
+import { useAgents, useMandates, useWalletNetwork } from '../hooks/useQrygentData';
+import {
+  QRYGENT_VAULT_ABI,
+  VAULT_CONTRACT_INTEGRATION,
+} from '../services/contracts/vaultInterface';
 import {
   ErrorAlert,
   LedgerCard,
@@ -59,30 +70,52 @@ export function MandateBudgetRuler({ mandate }: { mandate: MandateRecord }) {
 }
 
 export interface MandateDraftValidation {
-  agentId: string;
-  recipients: string[];
+  mandateId: Hex;
+  agentId: Hex;
+  recipients: Address[];
   maxPerPaymentBase: bigint;
   aggregateBudgetBase: bigint;
   expiryUnix: number;
 }
 
 export function MandatesPage() {
+  const qc = useQueryClient();
+  const wallet = useWalletNetwork();
+  const publicClient = usePublicClient();
+  const { writeContractAsync } = useWriteContract();
   const mandatesQuery = useMandates();
   const agentsQuery = useAgents();
+
   const registeredAgents =
     agentsQuery.data?.status === 'ready'
       ? agentsQuery.data.data.filter((a) => a.keyStatus === 'active')
       : [];
 
+  const canExecuteOnChain = Boolean(
+    wallet.isConnected &&
+      wallet.isSupportedChain &&
+      envConfig.capabilities.hasVaultConfig &&
+      envConfig.capabilities.hasTokenConfig &&
+      VAULT_CONTRACT_INTEGRATION.abiReady,
+  );
+
+  const [mandateIdInput, setMandateIdInput] = useState('');
   const [agentId, setAgentId] = useState('');
   const [recipientInput, setRecipientInput] = useState('');
-  const [recipients, setRecipients] = useState<string[]>([]);
+  const [recipients, setRecipients] = useState<Address[]>([]);
   const [maxPerTx, setMaxPerTx] = useState('');
   const [aggregateBudget, setAggregateBudget] = useState('');
   const [expiryDateTime, setExpiryDateTime] = useState('');
-  const [decimalsInput, setDecimalsInput] = useState('6');
+  const [decimalsInput, setDecimalsInput] = useState(
+    wallet.tokenBalance.decimals !== undefined ? String(wallet.tokenBalance.decimals) : '6',
+  );
   const [errors, setErrors] = useState<string[]>([]);
   const [validatedDraft, setValidatedDraft] = useState<MandateDraftValidation | null>(null);
+  const [txStatus, setTxStatus] = useState<string | null>(null);
+  const [txHash, setTxHash] = useState<Hex | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [revokingId, setRevokingId] = useState<string | null>(null);
+  const [revokeError, setRevokeError] = useState<string | null>(null);
 
   const handleAddRecipient = () => {
     const trimmed = recipientInput.trim();
@@ -95,7 +128,7 @@ export function MandatesPage() {
       return;
     }
     setErrors([]);
-    setRecipients((prev) => [...prev, trimmed]);
+    setRecipients((prev) => [...prev, trimmed as Address]);
     setRecipientInput('');
   };
 
@@ -103,10 +136,16 @@ export function MandatesPage() {
     setRecipients((prev) => prev.filter((r) => r !== addr));
   };
 
-  const handleValidateMandate = (e: FormEvent) => {
+  const handleValidateOrCreate = async (e: FormEvent) => {
     e.preventDefault();
     const nextErrors: string[] = [];
     setValidatedDraft(null);
+    setTxStatus(null);
+    setTxHash(null);
+
+    if (mandateIdInput.trim() && !BYTES32_RE.test(mandateIdInput.trim())) {
+      nextErrors.push('Custom Mandate ID must be a valid bytes32 hex value (0x + 64 hex chars).');
+    }
 
     if (!BYTES32_RE.test(agentId.trim())) {
       nextErrors.push('Agent ID must be a valid bytes32 hex identifier (0x + 64 hex chars).');
@@ -160,15 +199,96 @@ export function MandatesPage() {
       return;
     }
 
-    setErrors([]);
-    setValidatedDraft({
-      agentId: agentId.trim(),
+    const resolvedMandateId: Hex = mandateIdInput.trim()
+      ? (mandateIdInput.trim().toLowerCase() as Hex)
+      : keccak256(toHex(`qrygent:mandate:${agentId.trim()}:${Date.now()}:${Math.random()}`));
+
+    const draft: MandateDraftValidation = {
+      mandateId: resolvedMandateId,
+      agentId: agentId.trim().toLowerCase() as Hex,
       recipients,
       maxPerPaymentBase: maxBase,
       aggregateBudgetBase: budgetBase,
       expiryUnix,
-    });
+    };
+
+    setErrors([]);
+    setValidatedDraft(draft);
+
+    if (!canExecuteOnChain || !envConfig.vaultAddress || !envConfig.tokenAddress) {
+      return;
+    }
+
+    try {
+      setIsSubmitting(true);
+      setTxStatus('Awaiting owner wallet signature for createMandate…');
+      const hash = await writeContractAsync({
+        abi: QRYGENT_VAULT_ABI,
+        address: envConfig.vaultAddress,
+        functionName: 'createMandate',
+        args: [
+          draft.mandateId,
+          draft.agentId,
+          envConfig.tokenAddress,
+          draft.recipients,
+          draft.maxPerPaymentBase,
+          draft.aggregateBudgetBase,
+          BigInt(draft.expiryUnix),
+        ],
+      });
+      setTxHash(hash);
+      setTxStatus('Transaction submitted. Waiting for on-chain confirmation…');
+      if (publicClient) {
+        await publicClient.waitForTransactionReceipt({ hash });
+      }
+      setTxStatus(`Mandate ${truncateHex(draft.mandateId, 8, 6)} created on-chain.`);
+      setMandateIdInput('');
+      setRecipients([]);
+      setMaxPerTx('');
+      setAggregateBudget('');
+      void qc.invalidateQueries({ queryKey: ['mandates'] });
+      void qc.invalidateQueries({ queryKey: ['vault'] });
+    } catch (err) {
+      setTxStatus(null);
+      setErrors([
+        err instanceof Error ? err.message : 'On-chain createMandate transaction failed.',
+      ]);
+    } finally {
+      setIsSubmitting(false);
+    }
   };
+
+  const handleRevokeOnChain = async (mandateId: string) => {
+    setRevokeError(null);
+    if (!canExecuteOnChain || !envConfig.vaultAddress) {
+      setRevokeError('Connect the vault owner wallet on the verified testnet to revoke mandates.');
+      return;
+    }
+    try {
+      setRevokingId(mandateId);
+      const hash = await writeContractAsync({
+        abi: QRYGENT_VAULT_ABI,
+        address: envConfig.vaultAddress,
+        functionName: 'revokeMandate',
+        args: [mandateId as Hex],
+      });
+      if (publicClient) {
+        await publicClient.waitForTransactionReceipt({ hash });
+      }
+      void qc.invalidateQueries({ queryKey: ['mandates'] });
+      void qc.invalidateQueries({ queryKey: ['vault'] });
+      void qc.invalidateQueries({ queryKey: ['security', 'smart-contract'] });
+    } catch (err) {
+      setRevokeError(
+        err instanceof Error ? err.message : 'On-chain mandate revocation reverted.',
+      );
+    } finally {
+      setRevokingId(null);
+    }
+  };
+
+  const explorerTxUrl = txHash ? buildExplorerTxUrl(txHash) : null;
+  const mandatesState = mandatesQuery.data;
 
   return (
     <div className="space-y-8">
@@ -178,10 +298,16 @@ export function MandatesPage() {
         title="Mandate Management"
         description="Define strict, contract-enforced spending envelopes: approved recipient allowlists, per-payment caps, aggregate budgets, and explicit expiry/revocation."
         actions={
-          <ZoneBadge tone={VAULT_CONTRACT_INTEGRATION.abiReady ? 'vault' : 'warning'}>
-            {VAULT_CONTRACT_INTEGRATION.abiReady
+          <ZoneBadge
+            tone={
+              envConfig.capabilities.hasVaultConfig && VAULT_CONTRACT_INTEGRATION.abiReady
+                ? 'vault'
+                : 'warning'
+            }
+          >
+            {envConfig.capabilities.hasVaultConfig && VAULT_CONTRACT_INTEGRATION.abiReady
               ? 'Vault Contract Ready'
-              : 'Contract ABI Pending Handoff'}
+              : 'Configure Testnet Vault Env'}
           </ZoneBadge>
         }
       />
@@ -196,7 +322,7 @@ export function MandatesPage() {
             <span className="font-mono text-[10px] text-[#5F5E56]">Integer Base Units Only</span>
           </div>
 
-          <form onSubmit={handleValidateMandate} className="space-y-4" noValidate>
+          <form onSubmit={handleValidateOrCreate} className="space-y-4" noValidate>
             <div className="space-y-1.5">
               <label
                 htmlFor="mandate-agent-id"
@@ -227,6 +353,23 @@ export function MandatesPage() {
                 value={agentId}
                 onChange={(e) => setAgentId(e.target.value)}
                 placeholder="0x..."
+                className="w-full px-3 py-2 border border-[#141412]/25 bg-white font-mono text-xs focus:outline-none focus:border-[#2B59C3]"
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor="mandate-id-optional"
+                className="block font-mono text-[10px] uppercase tracking-wider text-[#5F5E56] mb-1"
+              >
+                Mandate ID (Optional bytes32 — auto-generated if blank)
+              </label>
+              <input
+                id="mandate-id-optional"
+                type="text"
+                value={mandateIdInput}
+                onChange={(e) => setMandateIdInput(e.target.value)}
+                placeholder="Auto-derived keccak256 bytes32"
                 className="w-full px-3 py-2 border border-[#141412]/25 bg-white font-mono text-xs focus:outline-none focus:border-[#2B59C3]"
               />
             </div>
@@ -361,32 +504,62 @@ export function MandatesPage() {
               />
             ) : null}
 
-            {validatedDraft ? (
+            {txStatus ? (
+              <div
+                role="status"
+                className="p-3 border border-[#2E4A00]/35 bg-[#2E4A00]/10 text-xs text-[#141412] flex flex-wrap items-center justify-between gap-2"
+              >
+                <span className="inline-flex items-center gap-2">
+                  <CheckCircle2 className="w-4 h-4 text-[#2E4A00] shrink-0" />
+                  <span>{txStatus}</span>
+                </span>
+                {explorerTxUrl ? (
+                  <a
+                    href={explorerTxUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1 font-mono text-[11px] text-[#2B59C3] underline"
+                  >
+                    View Tx <ExternalLink className="w-3 h-3" />
+                  </a>
+                ) : null}
+              </div>
+            ) : null}
+
+            {validatedDraft && !canExecuteOnChain ? (
               <div
                 role="status"
                 className="p-3.5 bg-[#0D0E0D] text-[#F4F1EA] font-mono text-[11px] space-y-1.5 rounded-[2px]"
               >
                 <div className="text-[#B8F229] uppercase text-[10px]">
-                  Policy Validated Locally · Ready for Contract ABI
+                  Policy Validated Locally · Connect Owner Wallet on Verified Testnet
                 </div>
+                <div>mandateId (bytes32): {truncateHex(validatedDraft.mandateId, 10, 8)}</div>
                 <div>maxPerPayment (uint256): {validatedDraft.maxPerPaymentBase.toString()}</div>
                 <div>aggregateBudget (uint256): {validatedDraft.aggregateBudgetBase.toString()}</div>
                 <div>expiry (unix): {validatedDraft.expiryUnix}</div>
                 <div>recipients: {validatedDraft.recipients.length} allowlisted</div>
                 <div className="text-[#9C9A91] pt-1 border-t border-[#262924]">
                   On-chain submission is disabled until{' '}
-                  {envConfig.vaultAddress ? 'the frozen Vault ABI' : 'VITE_VAULT_ADDRESS & ABI'} is
-                  provided.
+                  {envConfig.vaultAddress
+                    ? 'your owner wallet is connected to the configured testnet'
+                    : 'VITE_VAULT_ADDRESS & testnet env vars are configured'}
+                  .
                 </div>
               </div>
             ) : null}
 
             <button
               type="submit"
-              className="w-full py-2.5 px-4 bg-[#0D0E0D] text-[#B8F229] font-mono text-xs uppercase tracking-wider flex items-center justify-center gap-2 cursor-pointer hover:bg-[#1a1c19]"
+              disabled={isSubmitting}
+              className="w-full py-2.5 px-4 bg-[#0D0E0D] text-[#B8F229] font-mono text-xs uppercase tracking-wider flex items-center justify-center gap-2 cursor-pointer hover:bg-[#1a1c19] disabled:opacity-50"
             >
               <Lock className="w-3.5 h-3.5" />
-              Validate Mandate Policy
+              {isSubmitting
+                ? 'Submitting On-Chain…'
+                : canExecuteOnChain
+                  ? 'Create Mandate On-Chain'
+                  : 'Validate Mandate Policy'}
             </button>
           </form>
         </LedgerCard>
@@ -397,16 +570,96 @@ export function MandatesPage() {
             <h2 className="font-mono text-xs uppercase tracking-widest text-[#141412] font-semibold">
               Active &amp; Revoked Mandates
             </h2>
-            <span className="font-mono text-[11px] text-[#5F5E56]">Source: Vault Smart Contract</span>
+            <button
+              type="button"
+              onClick={() => mandatesQuery.refetch()}
+              className="inline-flex items-center gap-1.5 font-mono text-[11px] uppercase text-[#5F5E56] hover:text-[#141412] cursor-pointer"
+            >
+              <RefreshCw className={`w-3 h-3 ${mandatesQuery.isFetching ? 'animate-spin' : ''}`} />
+              Refresh Chain
+            </button>
           </div>
 
-          {mandatesQuery.data?.status === 'unconfigured' ? (
+          {revokeError ? <ErrorAlert title="Mandate Revocation Failed" message={revokeError} /> : null}
+
+          {mandatesState?.status === 'unconfigured' ? (
             <UnavailableIntegrationCard
               title="On-Chain Mandates Cannot Be Loaded Yet"
-              reason={mandatesQuery.data.reason}
-              missing={mandatesQuery.data.missing}
-              owner={mandatesQuery.data.owner}
+              reason={mandatesState.reason}
+              missing={mandatesState.missing}
+              owner={mandatesState.owner}
             />
+          ) : mandatesState?.status === 'error' ? (
+            <ErrorAlert title="Failed to Read On-Chain Mandates" message={mandatesState.message} />
+          ) : mandatesState?.status === 'ready' ? (
+            mandatesState.data.length === 0 ? (
+              <LedgerCard className="p-6 text-xs text-[#5F5E56]">
+                Connected to QrygentVault. Zero mandates have been created on-chain yet.
+              </LedgerCard>
+            ) : (
+              <div className="space-y-4">
+                {mandatesState.data.map((m) => (
+                  <LedgerCard key={m.mandateId} className="p-5 space-y-3.5">
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <div className="space-y-1 min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-mono text-xs font-semibold text-[#141412]">
+                            Mandate {truncateHex(m.mandateId, 8, 6)}
+                          </span>
+                          <ZoneBadge
+                            tone={
+                              m.status === 'active'
+                                ? 'vault'
+                                : m.status === 'revoked'
+                                  ? 'error'
+                                  : 'warning'
+                            }
+                          >
+                            {m.status}
+                          </ZoneBadge>
+                        </div>
+                        <div className="font-mono text-[11px] text-[#5F5E56]">
+                          Agent: {truncateHex(m.agentId, 8, 6)} · Cap:{' '}
+                          {formatBaseUnits(m.maxPerPayment, m.tokenDecimals)} {m.tokenSymbol}/tx
+                        </div>
+                      </div>
+
+                      {m.status === 'active' ? (
+                        <button
+                          type="button"
+                          onClick={() => handleRevokeOnChain(m.mandateId)}
+                          disabled={revokingId === m.mandateId || !canExecuteOnChain}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 border border-[#C81E3A] text-[#C81E3A] font-mono text-[10px] uppercase tracking-wider hover:bg-[#C81E3A] hover:text-white transition-colors cursor-pointer disabled:opacity-45"
+                        >
+                          <Ban className="w-3 h-3" />
+                          {revokingId === m.mandateId ? 'Revoking…' : 'Revoke On-Chain'}
+                        </button>
+                      ) : null}
+                    </div>
+
+                    <MandateBudgetRuler mandate={m} />
+
+                    {m.approvedRecipients.length > 0 ? (
+                      <div className="pt-2 border-t border-[#141412]/10 space-y-1">
+                        <div className="font-mono text-[10px] uppercase text-[#5F5E56]">
+                          Approved Recipients ({m.approvedRecipients.length})
+                        </div>
+                        <div className="flex flex-wrap gap-1.5">
+                          {m.approvedRecipients.map((addr) => (
+                            <span
+                              key={addr}
+                              className="font-mono text-[10px] px-2 py-0.5 bg-[#F7F5F0] border border-[#141412]/15 text-[#141412]"
+                            >
+                              {truncateHex(addr, 6, 4)}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                    ) : null}
+                  </LedgerCard>
+                ))}
+              </div>
+            )
           ) : null}
 
           <LedgerCard className="p-5 space-y-3">

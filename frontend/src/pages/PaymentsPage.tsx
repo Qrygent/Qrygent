@@ -1,9 +1,17 @@
 import { useState, type FormEvent } from 'react';
-import { CheckCircle2, FileCode2, Send, ShieldAlert } from 'lucide-react';
+import { useQueryClient } from '@tanstack/react-query';
+import type { Hex } from 'viem';
+import { usePublicClient, useWriteContract } from 'wagmi';
+import { CheckCircle2, ExternalLink, FileCode2, RefreshCw, Send, ShieldAlert, Zap } from 'lucide-react';
+import { buildExplorerTxUrl } from '../config/chain';
 import { envConfig } from '../config/env';
-import type { VerificationSuccessResponse } from '../domain/types';
-import { formatUtcTimestamp, truncateHex } from '../domain/units';
-import { usePayments, useVerifyPayment } from '../hooks/useQrygentData';
+import type { CanonicalPaymentRequest, VerificationSuccessResponse } from '../domain/types';
+import { formatBaseUnits, formatUtcTimestamp, truncateHex } from '../domain/units';
+import { usePayments, useVerifyPayment, useWalletNetwork } from '../hooks/useQrygentData';
+import {
+  QRYGENT_VAULT_ABI,
+  VAULT_CONTRACT_INTEGRATION,
+} from '../services/contracts/vaultInterface';
 import { paymentVerificationEnvelopeSchema } from '../services/pqcVerifier/schemas';
 import {
   DualStageAuthPipeline,
@@ -22,26 +30,31 @@ import {
 const ENVELOPE_PLACEHOLDER = `{
   "protocolVersion": "1",
   "request": {
-    "chainId": "YOUR_VERIFIED_CHAIN_ID",
-    "vault": "0x0000000000000000000000000000000000000000",
+    "chainId": "44005",
+    "vault": "0x22e3cf5439069d808db3fbda773a42afdc641656",
     "agentId": "0x...",
     "keyId": "0x...",
     "mandateId": "0x...",
-    "token": "0x0000000000000000000000000000000000000000",
-    "recipient": "0x0000000000000000000000000000000000000000",
+    "token": "0x...",
+    "recipient": "0x...",
     "amount": "1000000",
     "nonce": "0x...",
-    "deadline": 1795600000
+    "deadline": 1796000000
   },
-  "signature": "encoded-ML-DSA-65-signature-from-agent-cli"
+  "signature": "0x-encoded-ML-DSA-65-signature-from-agent-cli"
 }`;
 
 export function PaymentsPage() {
+  const qc = useQueryClient();
+  const wallet = useWalletNetwork();
+  const publicClient = usePublicClient();
+  const { writeContractAsync } = useWriteContract();
   const paymentsQuery = usePayments();
   const verifyMutation = useVerifyPayment();
 
   const [envelopeText, setEnvelopeText] = useState('');
   const [parseError, setParseError] = useState<string | null>(null);
+  const [verifiedRequest, setVerifiedRequest] = useState<CanonicalPaymentRequest | null>(null);
   const [verifiedReceipt, setVerifiedReceipt] = useState<VerificationSuccessResponse | null>(null);
   const [rejection, setRejection] = useState<{
     code: string;
@@ -49,15 +62,28 @@ export function PaymentsPage() {
     integrityStatus?: 'tampered_or_invalid' | 'unchecked';
   } | null>(null);
   const [serviceError, setServiceError] = useState<{ code?: string; message: string } | null>(null);
+  const [isExecutingOnChain, setIsExecutingOnChain] = useState(false);
+  const [onChainTxHash, setOnChainTxHash] = useState<Hex | null>(null);
+  const [onChainError, setOnChainError] = useState<string | null>(null);
   const [pipelineState, setPipelineState] =
     useState<AuthorizationPipelineState>(IDLE_PIPELINE_STATE);
+
+  const canExecuteOnChain = Boolean(
+    wallet.isConnected &&
+      wallet.isSupportedChain &&
+      envConfig.capabilities.hasVaultConfig &&
+      VAULT_CONTRACT_INTEGRATION.abiReady,
+  );
 
   const handleSubmitVerification = async (e: FormEvent) => {
     e.preventDefault();
     setParseError(null);
+    setVerifiedRequest(null);
     setVerifiedReceipt(null);
     setRejection(null);
     setServiceError(null);
+    setOnChainTxHash(null);
+    setOnChainError(null);
 
     if (!envelopeText.trim()) {
       setParseError('Paste a signed ML-DSA-65 payment envelope JSON produced by the agent signer.');
@@ -149,6 +175,7 @@ export function PaymentsPage() {
     }
 
     // Real verified response from PQC verification service
+    setVerifiedRequest(parsed.data.request);
     setVerifiedReceipt(result.data);
     setPipelineState({
       stage1Canonical: 'verified',
@@ -156,11 +183,91 @@ export function PaymentsPage() {
       stage3VerifierSig: 'verified',
       stage4FreshnessMandate: 'verified',
       stage5Eip712Attestation: 'verified',
-      stage6ContractEnforce: 'unavailable',
-      stage7Settlement: 'unavailable',
-      summaryNote: 'ML-DSA-65 Verified & EIP-712 Attested · Vault ABI Pending',
+      stage6ContractEnforce: canExecuteOnChain ? 'idle' : 'unavailable',
+      stage7Settlement: canExecuteOnChain ? 'idle' : 'unavailable',
+      summaryNote: canExecuteOnChain
+        ? 'ML-DSA-65 Verified & EIP-712 Attested · Ready to Execute On-Chain'
+        : 'ML-DSA-65 Verified & EIP-712 Attested · Connect Wallet on Testnet to Execute',
     });
   };
+
+  const handleExecuteOnChain = async () => {
+    if (!verifiedRequest || !verifiedReceipt || !envConfig.vaultAddress) return;
+    setOnChainError(null);
+    setOnChainTxHash(null);
+    setIsExecutingOnChain(true);
+
+    setPipelineState((prev) => ({
+      ...prev,
+      stage6ContractEnforce: 'active',
+      stage7Settlement: 'active',
+      summaryNote: 'Submitting executePayment to QrygentVault…',
+    }));
+
+    try {
+      const reqArg = {
+        chainId: BigInt(verifiedRequest.chainId),
+        vault: verifiedRequest.vault,
+        agentId: verifiedRequest.agentId,
+        keyId: verifiedRequest.keyId,
+        mandateId: verifiedRequest.mandateId,
+        token: verifiedRequest.token,
+        recipient: verifiedRequest.recipient,
+        amount: BigInt(verifiedRequest.amount),
+        nonce: verifiedRequest.nonce,
+        deadline: BigInt(verifiedRequest.deadline),
+      };
+      const attArg = {
+        requestDigest: verifiedReceipt.attestation.requestDigest,
+        agentId: verifiedReceipt.attestation.agentId,
+        mandateId: verifiedReceipt.attestation.mandateId,
+        nonce: verifiedReceipt.attestation.nonce,
+        deadline: BigInt(verifiedReceipt.attestation.deadline),
+      };
+
+      const hash = await writeContractAsync({
+        abi: QRYGENT_VAULT_ABI,
+        address: envConfig.vaultAddress,
+        functionName: 'executePayment',
+        args: [reqArg, attArg, verifiedReceipt.attestation.signature],
+      });
+
+      setOnChainTxHash(hash);
+      if (publicClient) {
+        await publicClient.waitForTransactionReceipt({ hash });
+      }
+
+      setPipelineState({
+        stage1Canonical: 'verified',
+        stage2MldsaSign: 'verified',
+        stage3VerifierSig: 'verified',
+        stage4FreshnessMandate: 'verified',
+        stage5Eip712Attestation: 'verified',
+        stage6ContractEnforce: 'verified',
+        stage7Settlement: 'verified',
+        summaryNote: 'Payment Executed & Settled On-Chain',
+      });
+
+      void qc.invalidateQueries({ queryKey: ['payments'] });
+      void qc.invalidateQueries({ queryKey: ['mandates'] });
+      void qc.invalidateQueries({ queryKey: ['vault'] });
+      void qc.invalidateQueries({ queryKey: ['security', 'smart-contract'] });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'On-chain executePayment reverted.';
+      setOnChainError(msg);
+      setPipelineState((prev) => ({
+        ...prev,
+        stage6ContractEnforce: 'rejected',
+        stage7Settlement: 'rejected',
+        summaryNote: 'Reverted by Smart Contract Policy Enforcement',
+      }));
+    } finally {
+      setIsExecutingOnChain(false);
+    }
+  };
+
+  const paymentsState = paymentsQuery.data;
+  const txExplorerUrl = onChainTxHash ? buildExplorerTxUrl(onChainTxHash) : null;
 
   return (
     <div className="space-y-8">
@@ -168,11 +275,11 @@ export function PaymentsPage() {
         index="05"
         eyebrow="Cryptographic Payment Execution"
         title="Payment Activity & Verification"
-        description="Submit real ML-DSA-65 signed payment envelopes to the PQC verification service, inspect returned EIP-712 attestations, and audit on-chain settlement history."
+        description="Submit real ML-DSA-65 signed payment envelopes to the PQC verification service, inspect returned EIP-712 attestations, and execute directly against QrygentVault on-chain."
         actions={
           <ZoneBadge tone={envConfig.capabilities.hasPqcVerifierConfig ? 'pqc' : 'warning'}>
-            {envConfig.pqcServiceBaseUrl
-              ? `POST ${envConfig.pqcServiceBaseUrl}/v1/payments/verify`
+            {envConfig.capabilities.hasPqcVerifierConfig
+              ? `POST ${envConfig.pqcServiceBaseUrl ?? ''}/v1/payments/verify`
               : 'Verifier URL Unset'}
           </ZoneBadge>
         }
@@ -255,7 +362,13 @@ export function PaymentsPage() {
                 Cryptographic Receipt Inspector
               </span>
               <span className="font-mono text-[10px] text-[#9C9A91]">
-                {verifiedReceipt ? 'ATTESTED' : rejection ? 'REJECTED' : 'AWAITING RESPONSE'}
+                {onChainTxHash
+                  ? 'SETTLED'
+                  : verifiedReceipt
+                    ? 'ATTESTED'
+                    : rejection
+                      ? 'REJECTED'
+                      : 'AWAITING RESPONSE'}
               </span>
             </div>
 
@@ -327,11 +440,45 @@ export function PaymentsPage() {
                     </dd>
                   </div>
                 </dl>
-                <div className="p-3 bg-[#151714] border border-[#262924] text-[11px] text-[#9C9A91]">
-                  On-chain submission to <code>Vault.executePayment(...)</code> is disabled until
-                  the Smart Contract Lead delivers the frozen Vault ABI and ADR-007 submission mode
-                  is finalized.
-                </div>
+
+                {onChainError ? (
+                  <div className="p-3 bg-[#C81E3A]/15 border border-[#C81E3A]/50 text-[11px] text-[#fca5a5]">
+                    <div className="font-semibold uppercase mb-1">
+                      Smart Contract Enforcement Reverted
+                    </div>
+                    <p className="break-words">{onChainError}</p>
+                  </div>
+                ) : null}
+
+                {onChainTxHash ? (
+                  <div className="p-3 bg-[#B8F229]/15 border border-[#B8F229]/40 text-[11px] text-[#B8F229] flex items-center justify-between gap-2">
+                    <span>Settled On-Chain: {truncateHex(onChainTxHash, 8, 6)}</span>
+                    {txExplorerUrl ? (
+                      <a
+                        href={txExplorerUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1 underline"
+                      >
+                        Explorer <ExternalLink className="w-3 h-3" />
+                      </a>
+                    ) : null}
+                  </div>
+                ) : null}
+
+                <button
+                  type="button"
+                  onClick={handleExecuteOnChain}
+                  disabled={!canExecuteOnChain || isExecutingOnChain}
+                  className="w-full py-2.5 px-4 bg-[#B8F229] text-[#0D0E0D] font-mono text-xs font-semibold uppercase tracking-wider flex items-center justify-center gap-2 cursor-pointer hover:bg-[#c8f752] disabled:opacity-45 disabled:cursor-not-allowed"
+                >
+                  <Zap className="w-3.5 h-3.5" />
+                  {isExecutingOnChain
+                    ? 'Executing On-Chain…'
+                    : canExecuteOnChain
+                      ? 'Execute Authorized Payment On-Chain'
+                      : 'Connect Wallet on Verified Testnet to Execute'}
+                </button>
               </div>
             ) : rejection ? (
               <div className="space-y-3 text-xs">
@@ -364,29 +511,103 @@ export function PaymentsPage() {
           </div>
 
           <div className="pt-3 border-t border-[#262924] font-mono text-[10px] text-[#7D7B73]">
-            Algorithm: ML-DSA-65 (Agent Intent) → ECDSA EIP-712 (Verifier Attestation)
+            Algorithm: ML-DSA-65 (Agent Intent) → ECDSA EIP-712 (Verifier Attestation) → QrygentVault
           </div>
         </PqcDarkCard>
       </div>
 
       {/* Historical Payment Table */}
       <section className="space-y-3">
-        <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between gap-2">
           <h2 className="font-mono text-xs uppercase tracking-widest text-[#141412] font-semibold">
             On-Chain Payment History
           </h2>
-          <span className="font-mono text-[11px] text-[#5F5E56]">
-            Amount · Recipient · Agent · Mandate · Tx Hash · Verification &amp; Execution State
-          </span>
+          <button
+            type="button"
+            onClick={() => paymentsQuery.refetch()}
+            className="inline-flex items-center gap-1.5 font-mono text-[11px] uppercase text-[#5F5E56] hover:text-[#141412] cursor-pointer"
+          >
+            <RefreshCw className={`w-3 h-3 ${paymentsQuery.isFetching ? 'animate-spin' : ''}`} />
+            Refresh Chain
+          </button>
         </div>
 
-        {paymentsQuery.data?.status === 'unconfigured' ? (
+        {paymentsState?.status === 'unconfigured' ? (
           <UnavailableIntegrationCard
             title="On-Chain Payment History Unavailable"
-            reason={paymentsQuery.data.reason}
-            missing={paymentsQuery.data.missing}
-            owner={paymentsQuery.data.owner}
+            reason={paymentsState.reason}
+            missing={paymentsState.missing}
+            owner={paymentsState.owner}
           />
+        ) : paymentsState?.status === 'error' ? (
+          <ErrorAlert title="Failed to Read On-Chain Payments" message={paymentsState.message} />
+        ) : paymentsState?.status === 'ready' ? (
+          paymentsState.data.length === 0 ? (
+            <LedgerCard className="p-6 text-xs text-[#5F5E56]">
+              Connected to QrygentVault. Zero payments have been executed on-chain yet.
+            </LedgerCard>
+          ) : (
+            <LedgerCard className="overflow-hidden">
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse">
+                  <thead>
+                    <tr className="border-b border-[#141412]/15 bg-[#F7F5F0] font-mono text-[10px] uppercase tracking-wider text-[#5F5E56]">
+                      <th className="py-3 px-5">Amount</th>
+                      <th className="py-3 px-4">Recipient</th>
+                      <th className="py-3 px-4">Agent / Mandate</th>
+                      <th className="py-3 px-4">Verification</th>
+                      <th className="py-3 px-4">Execution</th>
+                      <th className="py-3 px-5">Transaction</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#141412]/10 font-mono text-xs">
+                    {paymentsState.data.map((p) => {
+                      const url = p.txHash ? buildExplorerTxUrl(p.txHash) : null;
+                      return (
+                        <tr key={p.id} className="hover:bg-[#F7F5F0]/60">
+                          <td className="py-3.5 px-5 font-semibold text-[#141412] whitespace-nowrap">
+                            {formatBaseUnits(p.amount, p.tokenDecimals)} {p.tokenSymbol}
+                          </td>
+                          <td className="py-3.5 px-4 text-[#141412] whitespace-nowrap">
+                            {truncateHex(p.recipient, 6, 4)}
+                          </td>
+                          <td className="py-3.5 px-4 text-[11px] text-[#5F5E56] whitespace-nowrap">
+                            <div>Agent: {truncateHex(p.agentId, 6, 4)}</div>
+                            <div>Mandate: {truncateHex(p.mandateId, 6, 4)}</div>
+                          </td>
+                          <td className="py-3.5 px-4 whitespace-nowrap">
+                            <ZoneBadge tone="pqc">{p.algorithm}</ZoneBadge>
+                          </td>
+                          <td className="py-3.5 px-4 whitespace-nowrap">
+                            <ZoneBadge tone="vault">{p.executionStatus}</ZoneBadge>
+                          </td>
+                          <td className="py-3.5 px-5 whitespace-nowrap">
+                            {p.txHash ? (
+                              url ? (
+                                <a
+                                  href={url}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="inline-flex items-center gap-1 text-[#2B59C3] hover:underline"
+                                >
+                                  {truncateHex(p.txHash, 6, 4)}
+                                  <ExternalLink className="w-3 h-3" />
+                                </a>
+                              ) : (
+                                truncateHex(p.txHash, 6, 4)
+                              )
+                            ) : (
+                              '—'
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </LedgerCard>
+          )
         ) : null}
       </section>
     </div>

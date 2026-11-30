@@ -1,7 +1,8 @@
 import { Link } from 'react-router-dom';
-import { ArrowUpRight, CheckCircle2, CircleDashed, KeyRound, ShieldCheck, Vault } from 'lucide-react';
+import { ArrowUpRight, CheckCircle2, CircleDashed, ExternalLink, KeyRound, ShieldCheck, Vault } from 'lucide-react';
+import { buildExplorerTxUrl } from '../config/chain';
 import { envConfig } from '../config/env';
-import { formatBaseUnits } from '../domain/units';
+import { formatBaseUnits, truncateHex } from '../domain/units';
 import { VAULT_CONTRACT_INTEGRATION } from '../services/contracts/vaultInterface';
 import {
   useAgents,
@@ -302,7 +303,44 @@ export function OverviewPage() {
               Open Payment Activity
             </Link>
           </div>
-          {paymentsQuery.data?.status === 'unconfigured' ? (
+          {paymentsQuery.data?.status === 'ready' ? (
+            paymentsQuery.data.data.length === 0 ? (
+              <LedgerCard className="p-5 text-xs text-[#5F5E56]">
+                Connected to QrygentVault. Zero payments executed on-chain yet.
+              </LedgerCard>
+            ) : (
+              <LedgerCard className="divide-y divide-[#141412]/10">
+                {paymentsQuery.data.data.slice(0, 4).map((p) => {
+                  const url = p.txHash ? buildExplorerTxUrl(p.txHash) : null;
+                  return (
+                    <div key={p.id} className="p-3.5 flex items-center justify-between gap-3">
+                      <div className="min-w-0">
+                        <div className="font-mono text-xs font-semibold text-[#141412]">
+                          {formatBaseUnits(p.amount, p.tokenDecimals)} {p.tokenSymbol} →{' '}
+                          {truncateHex(p.recipient, 6, 4)}
+                        </div>
+                        <div className="font-mono text-[10px] text-[#5F5E56]">
+                          Mandate {truncateHex(p.mandateId, 6, 4)} · ML-DSA-65
+                        </div>
+                      </div>
+                      {p.txHash && url ? (
+                        <a
+                          href={url}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-1 font-mono text-[10px] text-[#2B59C3] hover:underline shrink-0"
+                        >
+                          {truncateHex(p.txHash, 4, 4)} <ExternalLink className="w-3 h-3" />
+                        </a>
+                      ) : (
+                        <ZoneBadge tone="vault">Settled</ZoneBadge>
+                      )}
+                    </div>
+                  );
+                })}
+              </LedgerCard>
+            )
+          ) : paymentsQuery.data?.status === 'unconfigured' ? (
             <UnavailableIntegrationCard
               compact
               title="On-Chain Payment History Pending"

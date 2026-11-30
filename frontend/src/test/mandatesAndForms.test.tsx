@@ -24,16 +24,19 @@ describe('Mandate creation form validation', () => {
     const user = userEvent.setup();
     renderWithProviders(<MandatesPage />);
 
-    await user.type(screen.getByLabelText(/Authorized Agent ID/i), `0x${'ab'.repeat(32)}`);
-    await user.type(
-      screen.getByLabelText(/Approved Recipients Allowlist/i),
-      '0x1111111111111111111111111111111111111111',
-    );
+    fireEvent.change(screen.getByLabelText(/Authorized Agent ID/i), {
+      target: { value: `0x${'ab'.repeat(32)}` },
+    });
+    fireEvent.change(screen.getByLabelText(/Approved Recipients Allowlist/i), {
+      target: { value: '0x1111111111111111111111111111111111111111' },
+    });
     await user.click(screen.getByRole('button', { name: /Add/i }));
 
-    await user.type(screen.getByLabelText(/Max \/ Payment/i), '500');
-    await user.type(screen.getByLabelText(/Aggregate Budget/i), '200');
-    await user.type(screen.getByLabelText(/Expiry Date/i), '2030-01-01T12:00');
+    fireEvent.change(screen.getByLabelText(/Max \/ Payment/i), { target: { value: '500' } });
+    fireEvent.change(screen.getByLabelText(/Aggregate Budget/i), { target: { value: '200' } });
+    fireEvent.change(screen.getByLabelText(/Expiry Date/i), {
+      target: { value: '2030-01-01T12:00' },
+    });
 
     await user.click(screen.getByRole('button', { name: /Validate Mandate Policy/i }));
 
@@ -46,16 +49,19 @@ describe('Mandate creation form validation', () => {
     const user = userEvent.setup();
     renderWithProviders(<MandatesPage />);
 
-    await user.type(screen.getByLabelText(/Authorized Agent ID/i), `0x${'cd'.repeat(32)}`);
-    await user.type(
-      screen.getByLabelText(/Approved Recipients Allowlist/i),
-      '0x1111111111111111111111111111111111111111',
-    );
+    fireEvent.change(screen.getByLabelText(/Authorized Agent ID/i), {
+      target: { value: `0x${'cd'.repeat(32)}` },
+    });
+    fireEvent.change(screen.getByLabelText(/Approved Recipients Allowlist/i), {
+      target: { value: '0x1111111111111111111111111111111111111111' },
+    });
     await user.click(screen.getByRole('button', { name: /Add/i }));
 
-    await user.type(screen.getByLabelText(/Max \/ Payment/i), '250');
-    await user.type(screen.getByLabelText(/Aggregate Budget/i), '3000');
-    await user.type(screen.getByLabelText(/Expiry Date/i), '2030-01-01T12:00');
+    fireEvent.change(screen.getByLabelText(/Max \/ Payment/i), { target: { value: '250' } });
+    fireEvent.change(screen.getByLabelText(/Aggregate Budget/i), { target: { value: '3000' } });
+    fireEvent.change(screen.getByLabelText(/Expiry Date/i), {
+      target: { value: '2030-01-01T12:00' },
+    });
 
     await user.click(screen.getByRole('button', { name: /Validate Mandate Policy/i }));
 
