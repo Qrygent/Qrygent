@@ -2,12 +2,31 @@ import { useState, type FormEvent } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import type { Hex } from 'viem';
 import { usePublicClient, useWriteContract } from 'wagmi';
-import { CheckCircle2, ExternalLink, FileCode2, RefreshCw, Send, ShieldAlert, Zap } from 'lucide-react';
+import {
+  AlertTriangle,
+  Check,
+  CheckCircle2,
+  Copy,
+  ExternalLink,
+  FileCode2,
+  RefreshCw,
+  Send,
+  ShieldAlert,
+  Terminal,
+  Zap,
+} from 'lucide-react';
 import { buildExplorerTxUrl } from '../config/chain';
 import { envConfig } from '../config/env';
 import type { CanonicalPaymentRequest, VerificationSuccessResponse } from '../domain/types';
 import { formatBaseUnits, formatUtcTimestamp, truncateHex } from '../domain/units';
-import { usePayments, useVerifyPayment, useWalletNetwork } from '../hooks/useQrygentData';
+import {
+  useMandates,
+  usePayments,
+  useVaultSummary,
+  useVerifierHealth,
+  useVerifyPayment,
+  useWalletNetwork,
+} from '../hooks/useQrygentData';
 import {
   QRYGENT_VAULT_ABI,
   VAULT_CONTRACT_INTEGRATION,
@@ -50,7 +69,14 @@ export function PaymentsPage() {
   const publicClient = usePublicClient();
   const { writeContractAsync } = useWriteContract();
   const paymentsQuery = usePayments();
+  const mandatesQuery = useMandates();
+  const vaultQuery = useVaultSummary();
+  const healthQuery = useVerifierHealth();
   const verifyMutation = useVerifyPayment();
+
+  const [cliMode, setCliMode] = useState<'valid' | 'tamper-amount' | 'corrupt-sig'>('valid');
+  const [selectedMandateId, setSelectedMandateId] = useState<string>('');
+  const [copiedCli, setCopiedCli] = useState(false);
 
   const [envelopeText, setEnvelopeText] = useState('');
   const [parseError, setParseError] = useState<string | null>(null);
@@ -269,6 +295,63 @@ export function PaymentsPage() {
   const paymentsState = paymentsQuery.data;
   const txExplorerUrl = onChainTxHash ? buildExplorerTxUrl(onChainTxHash) : null;
 
+  const liveMandates =
+    mandatesQuery.data?.status === 'ready' ? mandatesQuery.data.data : [];
+  const activeMandates = liveMandates.filter((m) => m.status === 'active');
+  const selectedMandate =
+    activeMandates.find((m) => m.mandateId === selectedMandateId) ?? activeMandates[0] ?? null;
+
+  const tokenDecimals =
+    vaultQuery.data?.status === 'ready' ? vaultQuery.data.data.tokenDecimals : 6;
+  const tokenSymbol =
+    vaultQuery.data?.status === 'ready' ? vaultQuery.data.data.tokenSymbol : 'tUSD8';
+
+  const cliChainId = envConfig.chainId ? String(envConfig.chainId) : '44005';
+  const cliVault =
+    envConfig.vaultAddress ?? '0x22e3cf5439069d808db3fbda773a42afdc641656';
+  const cliToken =
+    selectedMandate?.token ??
+    envConfig.tokenAddress ??
+    '0x456569838f1d43009A91ebA4263147Afd7233483';
+  const cliMandateId =
+    selectedMandate?.mandateId ?? '<PASTE_MANDATE_ID_BYTES32>';
+  const cliRecipient =
+    selectedMandate?.approvedRecipients[0] ??
+    wallet.address ??
+    '<PASTE_APPROVED_RECIPIENT_0x>';
+  const cliAmountBigInt = selectedMandate
+    ? (() => {
+        const cap = selectedMandate.maxPerPayment;
+        const rem =
+          selectedMandate.aggregateBudget > selectedMandate.spentAmount
+            ? selectedMandate.aggregateBudget - selectedMandate.spentAmount
+            : 0n;
+        const minLimit = cap < rem ? cap : rem;
+        return minLimit > 100000n ? 100000n : minLimit > 0n ? minLimit : 100000n;
+      })()
+    : 100000n;
+  const cliAmount = cliAmountBigInt.toString();
+
+  const cliModeSuffix =
+    cliMode === 'tamper-amount'
+      ? ' --tamper-amount 999999999'
+      : cliMode === 'corrupt-sig'
+        ? ' --corrupt-signature'
+        : '';
+
+  const signCommand =
+    `npm --prefix pqc-service run agent:cli -- sign ` +
+    `--chain-id ${cliChainId} ` +
+    `--vault ${cliVault} ` +
+    `--token ${cliToken} ` +
+    `--mandate-id ${cliMandateId} ` +
+    `--recipient ${cliRecipient} ` +
+    `--amount ${cliAmount}${cliModeSuffix}`;
+
+  const attestationSignerMissing =
+    healthQuery.data?.reachable === true &&
+    healthQuery.data.details?.attestationSignerReady === false;
+
   return (
     <div className="space-y-8">
       <SectionHeader
@@ -287,6 +370,136 @@ export function PaymentsPage() {
 
       {/* Live 7-Stage Pipeline Reflecting Real Request State */}
       <DualStageAuthPipeline state={pipelineState} />
+
+      {/* Step 1: Real Agent CLI Signer Helper */}
+      <PqcDarkCard className="p-5 space-y-3.5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <div className="font-mono text-[10px] uppercase tracking-widest text-[#B8F229] flex items-center gap-1.5">
+              <Terminal className="w-3.5 h-3.5" />
+              Step 1 · Sign a Real ML-DSA-65 Payment Envelope Locally
+            </div>
+            <p className="text-xs text-[#9C9A91] mt-1">
+              Run one of the commands below in your terminal using your local{' '}
+              <code>.qrygent-local/agent-01.mldsa-key.json</code> keyfile, then paste the printed
+              JSON envelope into the form below.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5 font-mono text-[10px] uppercase">
+            {(
+              [
+                { id: 'valid', label: 'Valid Payment' },
+                { id: 'tamper-amount', label: 'Tamper Amount (Negative Test)' },
+                { id: 'corrupt-sig', label: 'Corrupt Sig (Negative Test)' },
+              ] as const
+            ).map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setCliMode(tab.id)}
+                className={`px-2.5 py-1.5 border cursor-pointer transition-colors ${
+                  cliMode === tab.id
+                    ? tab.id === 'valid'
+                      ? 'bg-[#B8F229] text-[#0D0E0D] border-[#B8F229] font-semibold'
+                      : 'bg-[#C81E3A] text-white border-[#C81E3A] font-semibold'
+                    : 'bg-[#151714] text-[#9C9A91] border-[#262924] hover:text-[#F4F1EA]'
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {activeMandates.length > 0 ? (
+          <div className="flex flex-wrap items-center gap-3 text-xs">
+            <label
+              htmlFor="cli-mandate-select"
+              className="font-mono text-[10px] uppercase tracking-wider text-[#9C9A91]"
+            >
+              Auto-fill From Active Mandate:
+            </label>
+            <select
+              id="cli-mandate-select"
+              value={selectedMandate?.mandateId ?? ''}
+              onChange={(e) => setSelectedMandateId(e.target.value)}
+              className="px-2.5 py-1.5 bg-[#151714] border border-[#2F332C] text-[#F4F1EA] font-mono text-[11px] focus:outline-none focus:border-[#B8F229]"
+            >
+              {activeMandates.map((m) => {
+                const rem =
+                  m.aggregateBudget > m.spentAmount ? m.aggregateBudget - m.spentAmount : 0n;
+                return (
+                  <option key={m.mandateId} value={m.mandateId}>
+                    {truncateHex(m.mandateId, 8, 6)} · Cap{' '}
+                    {formatBaseUnits(m.maxPerPayment, tokenDecimals)} {tokenSymbol} · Rem{' '}
+                    {formatBaseUnits(rem, tokenDecimals)} {tokenSymbol}
+                  </option>
+                );
+              })}
+            </select>
+          </div>
+        ) : null}
+
+        <div className="relative">
+          <pre className="p-3 pr-28 bg-[#151714] border border-[#262924] font-mono text-[11px] text-[#F4F1EA] overflow-x-auto select-all whitespace-pre-wrap break-all">
+            {signCommand}
+          </pre>
+          <button
+            type="button"
+            onClick={async () => {
+              try {
+                await navigator.clipboard.writeText(signCommand);
+                setCopiedCli(true);
+                setTimeout(() => setCopiedCli(false), 1800);
+              } catch {
+                // Clipboard unavailable
+              }
+            }}
+            className="absolute top-2 right-2 inline-flex items-center gap-1 px-2.5 py-1.5 border border-[#2F332C] bg-[#0D0E0D] text-[#F4F1EA] hover:border-[#B8F229] hover:text-[#B8F229] font-mono text-[10px] uppercase tracking-wider cursor-pointer transition-colors"
+          >
+            {copiedCli ? (
+              <>
+                <Check className="w-3 h-3 text-[#B8F229]" />
+                Copied
+              </>
+            ) : (
+              <>
+                <Copy className="w-3 h-3" />
+                Copy
+              </>
+            )}
+          </button>
+        </div>
+
+        <div className="font-mono text-[10px] text-[#9C9A91]">
+          {cliMode === 'valid'
+            ? `Signs ${formatBaseUnits(cliAmountBigInt, tokenDecimals)} ${tokenSymbol} (${cliAmount} base units) with ML-DSA-65. Expected result: Layer 1 ML-DSA-65 Verified → EIP-712 Attestation issued.`
+            : cliMode === 'tamper-amount'
+              ? 'Signs valid request then mutates amount to 999999999 after signing. Expected result: Fail-closed INVALID_SIGNATURE (Tampered) — zero attestation issued.'
+              : 'Flips bits in the 3,309-byte ML-DSA-65 signature. Expected result: Fail-closed INVALID_SIGNATURE — zero attestation issued.'}
+        </div>
+      </PqcDarkCard>
+
+      {attestationSignerMissing ? (
+        <div
+          role="alert"
+          className="p-4 border border-[#B45309]/40 bg-[#B45309]/10 text-xs text-[#141412] flex items-start gap-2.5"
+        >
+          <AlertTriangle className="w-4 h-4 text-[#B45309] shrink-0 mt-0.5" />
+          <div className="space-y-1">
+            <div className="font-mono text-[11px] uppercase tracking-wider font-semibold text-[#B45309]">
+              PQC Verifier Online — Attestation Signing Key Not Configured Yet
+            </div>
+            <p className="text-[#5F5E56] leading-relaxed">
+              <code>pqc-service</code> is reachable, but{' '}
+              <code>VERIFIER_ATTESTATION_PRIVATE_KEY</code> is not set in{' '}
+              <code>pqc-service/.env</code>. Negative signature tests will reject honestly, while
+              valid requests require the verifier attestation key (matching on-chain{' '}
+              <code>verifierSigner()</code>) to issue an EIP-712 attestation.
+            </p>
+          </div>
+        </div>
+      ) : null}
 
       {/* Real PQC Verifier Submission Console */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">

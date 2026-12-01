@@ -39,13 +39,21 @@ export function VaultPage() {
   const vaultData = vaultQuery.data?.status === 'ready' ? vaultQuery.data.data : null;
   const verifiedDecimals = wallet.tokenBalance.decimals ?? vaultData?.tokenDecimals ?? null;
   const tokenSymbol = wallet.tokenBalance.symbol ?? vaultData?.tokenSymbol ?? 'TEST TOKEN';
+  const isVaultOwner = Boolean(
+    wallet.address &&
+    vaultData?.ownerAddress &&
+    wallet.address.toLowerCase() === vaultData.ownerAddress.toLowerCase(),
+  );
+  const isNotVaultOwner = Boolean(
+    wallet.isConnected && vaultData?.ownerAddress && !isVaultOwner,
+  );
 
   const canExecuteOnChain = Boolean(
     wallet.isConnected &&
-      wallet.isSupportedChain &&
-      envConfig.capabilities.hasVaultConfig &&
-      envConfig.capabilities.hasTokenConfig &&
-      VAULT_CONTRACT_INTEGRATION.abiReady,
+    wallet.isSupportedChain &&
+    envConfig.capabilities.hasVaultConfig &&
+    envConfig.capabilities.hasTokenConfig &&
+    VAULT_CONTRACT_INTEGRATION.abiReady,
   );
 
   const allowanceQuery = useReadContract({
@@ -68,7 +76,7 @@ export function VaultPage() {
     setParsedBaseUnits(null);
 
     if (!value.trim()) return;
-    const decimalsForPreview = verifiedDecimals ?? 8;
+    const decimalsForPreview = verifiedDecimals ?? 6;
     try {
       const units = parseDecimalToBaseUnits(value, decimalsForPreview);
       if (units <= 0n) {
@@ -94,6 +102,12 @@ export function VaultPage() {
     if (!canExecuteOnChain || !envConfig.tokenAddress || !envConfig.vaultAddress) {
       setValidationError(
         'On-chain execution is blocked until wallet is connected on the verified testnet and the Vault contract ABI & addresses are configured.',
+      );
+      return;
+    }
+    if (isNotVaultOwner && vaultData?.ownerAddress) {
+      setValidationError(
+        `Blocked before sending tx: QrygentVault.deposit() and withdraw() are owner-only. Only ${vaultData.ownerAddress} can execute vault custody writes on this contract.`,
       );
       return;
     }
@@ -206,8 +220,8 @@ export function VaultPage() {
                 Connected Wallet Token Balance
               </div>
               {wallet.tokenBalance.enabled &&
-              wallet.tokenBalance.rawBalance !== undefined &&
-              verifiedDecimals !== null ? (
+                wallet.tokenBalance.rawBalance !== undefined &&
+                verifiedDecimals !== null ? (
                 <>
                   <div className="font-mono text-3xl font-light text-[#141412]">
                     {formatBaseUnits(wallet.tokenBalance.rawBalance, verifiedDecimals)}{' '}
@@ -259,6 +273,26 @@ export function VaultPage() {
           </div>
 
           {/* Contract Metadata Footer */}
+          {vaultData?.ownerAddress ? (
+            <div className="p-3 bg-[#F7F5F0] border border-[#141412]/15 text-xs flex flex-wrap items-center justify-between gap-2">
+              <div className="font-mono text-[11px] text-[#5F5E56]">
+                Contract Owner:{' '}
+                <span className="text-[#141412] font-medium">
+                  {truncateHex(vaultData.ownerAddress, 8, 6)}
+                </span>
+              </div>
+              {wallet.isConnected ? (
+                isVaultOwner ? (
+                  <ZoneBadge tone="vault">Connected as Vault Owner</ZoneBadge>
+                ) : (
+                  <ZoneBadge tone="warning">
+                    Connected wallet is not owner (deposits/withdrawals are owner-only)
+                  </ZoneBadge>
+                )
+              ) : null}
+            </div>
+          ) : null}
+
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-4 border-t border-[#141412]/10 font-mono text-[11px]">
             <div className="p-3 bg-[#F7F5F0] border border-[#141412]/10">
               <div className="text-[10px] uppercase text-[#5F5E56]">Test Token Contract</div>
@@ -310,9 +344,8 @@ export function VaultPage() {
                 setValidationError(null);
                 setTxStatus(null);
               }}
-              className={`py-2 font-mono text-xs uppercase tracking-wider flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
-                tab === 'deposit' ? 'bg-[#0D0E0D] text-[#B8F229]' : 'text-[#5F5E56]'
-              }`}
+              className={`py-2 font-mono text-xs uppercase tracking-wider flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${tab === 'deposit' ? 'bg-[#0D0E0D] text-[#B8F229]' : 'text-[#5F5E56]'
+                }`}
             >
               <ArrowDownLeft className="w-3.5 h-3.5" />
               Deposit
@@ -324,9 +357,8 @@ export function VaultPage() {
                 setValidationError(null);
                 setTxStatus(null);
               }}
-              className={`py-2 font-mono text-xs uppercase tracking-wider flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
-                tab === 'withdraw' ? 'bg-[#0D0E0D] text-[#B8F229]' : 'text-[#5F5E56]'
-              }`}
+              className={`py-2 font-mono text-xs uppercase tracking-wider flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${tab === 'withdraw' ? 'bg-[#0D0E0D] text-[#B8F229]' : 'text-[#5F5E56]'
+                }`}
             >
               <ArrowUpRight className="w-3.5 h-3.5" />
               Withdraw
@@ -358,7 +390,7 @@ export function VaultPage() {
               {parsedBaseUnits !== null ? (
                 <div className="font-mono text-[11px] text-[#2E4A00]">
                   Encoded uint256 base units: {parsedBaseUnits.toString()}{' '}
-                  {verifiedDecimals === null ? '(previewing 8 decimals until token verified)' : ''}
+                  {verifiedDecimals === null ? '(previewing 6 decimals until token verified)' : ''}
                 </div>
               ) : null}
             </div>
@@ -397,19 +429,36 @@ export function VaultPage() {
               </p>
             </div>
 
+            {isNotVaultOwner && vaultData?.ownerAddress ? (
+              <div className="p-3 bg-[#B45309]/10 border border-[#B45309]/40 text-xs text-[#141412] space-y-1">
+                <div className="font-mono text-[10px] uppercase tracking-wider font-semibold text-[#B45309]">
+                  Read-Only Wallet (Not Contract Owner)
+                </div>
+                <p className="text-[#5F5E56] leading-relaxed">
+                  Your connected wallet (<code>{truncateHex(wallet.address ?? '', 6, 4)}</code>) is
+                  not the owner of this deployed <code>QrygentVault</code> (owner is{' '}
+                  <code>{truncateHex(vaultData.ownerAddress, 6, 4)}</code>). Deposit &amp; withdraw
+                  are locked so you don&apos;t waste gas on an{' '}
+                  <code>OwnableUnauthorizedAccount</code> revert.
+                </p>
+              </div>
+            ) : null}
+
             <button
               type="submit"
-              disabled={!canExecuteOnChain || isSubmitting}
+              disabled={!canExecuteOnChain || isNotVaultOwner || isSubmitting}
               className="w-full py-3 px-4 bg-[#0D0E0D] text-[#B8F229] font-mono text-xs uppercase tracking-wider flex items-center justify-center gap-2 disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer"
             >
               <Lock className="w-3.5 h-3.5" />
               {isSubmitting
                 ? 'Confirming in Wallet…'
-                : canExecuteOnChain
-                  ? tab === 'deposit'
-                    ? 'Approve & Deposit Test Tokens'
-                    : 'Execute Owner Withdrawal'
-                  : 'Awaiting Vault ABI & Verified Testnet'}
+              : isNotVaultOwner && vaultData?.ownerAddress
+              ? `Owner Wallet Required (${truncateHex(vaultData.ownerAddress, 6, 4)})`
+              : canExecuteOnChain
+              ? tab === 'deposit'
+              ? 'Approve & Deposit Test Tokens'
+              : 'Execute Owner Withdrawal'
+                    : 'Awaiting Vault ABI & Verified Testnet'}
             </button>
           </form>
         </LedgerCard>

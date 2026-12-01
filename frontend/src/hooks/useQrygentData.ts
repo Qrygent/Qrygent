@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   useAccount,
+  useBalance,
   useChainId,
   useConnect,
   useDisconnect,
@@ -45,6 +46,12 @@ export function useWalletNetwork() {
     isSupportedChain && account.address && envConfig.tokenAddress,
   );
 
+  const nativeBalanceQuery = useBalance({
+    address: account.address,
+    chainId: targetChainId ?? undefined,
+    query: { enabled: Boolean(isSupportedChain && account.address) },
+  });
+
   const tokenBalanceQuery = useReadContract({
     abi: ERC20_ABI,
     address: envConfig.tokenAddress ?? undefined,
@@ -86,6 +93,12 @@ export function useWalletNetwork() {
     isSwitching,
     connectError,
     switchError,
+    nativeBalance: {
+      enabled: Boolean(isSupportedChain && account.address),
+      rawBalance: nativeBalanceQuery.data?.value,
+      decimals: nativeBalanceQuery.data?.decimals ?? 18,
+      symbol: nativeBalanceQuery.data?.symbol ?? (targetChainId === 44005 ? 'tQDAY' : 'ETH'),
+    },
     tokenBalance: {
       enabled: canReadToken,
       isLoading:

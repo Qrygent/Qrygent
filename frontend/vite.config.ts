@@ -4,11 +4,13 @@ import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 
 export default defineConfig(({ mode }) => {
-  const env = loadEnv(mode, '..', '');
+  const isTest = mode === 'test';
+  const envDir = isTest ? './src/test' : '..';
+  const env = isTest ? {} : loadEnv(mode, '..', '');
 
   return {
     plugins: [react(), tailwindcss()],
-    envDir: '..',
+    envDir,
     define: {
       __WALLET_CONNECT_PROJECT_ID__: JSON.stringify(env.WALLET_CONNECT_PROJECT_ID ?? ''),
     },

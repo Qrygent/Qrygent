@@ -1,6 +1,17 @@
 import { useState, type FormEvent } from 'react';
 import type { Hex } from 'viem';
-import { Ban, CheckCircle2, KeyRound, Lock, RefreshCw, RotateCw, ShieldAlert } from 'lucide-react';
+import {
+  Ban,
+  Check,
+  CheckCircle2,
+  Copy,
+  KeyRound,
+  Lock,
+  RefreshCw,
+  RotateCw,
+  ShieldAlert,
+  Terminal,
+} from 'lucide-react';
 import { formatUtcTimestamp, truncateHex } from '../domain/units';
 import {
   useAgents,
@@ -24,6 +35,7 @@ import {
 } from '../components/primitives/AtelierPrimitives';
 
 const BYTES32_RE = /^0x[0-9a-fA-F]{64}$/;
+const KEYGEN_COMMAND = 'npm --prefix pqc-service run agent:cli -- keygen';
 
 export function AgentsPqcPage() {
   const wallet = useWalletNetwork();
@@ -32,6 +44,7 @@ export function AgentsPqcPage() {
   const rotateMutation = useRotateAgentKey();
   const revokeMutation = useRevokeAgentKey();
 
+  const [copiedKeygen, setCopiedKeygen] = useState(false);
   const [agentLabel, setAgentLabel] = useState('');
   const [agentIdHex, setAgentIdHex] = useState('');
   const [keyIdHex, setKeyIdHex] = useState('');
@@ -272,14 +285,50 @@ export function AgentsPqcPage() {
             </div>
           </div>
 
-          <div className="p-3 bg-[#151714] border border-[#262924] text-[11px] text-[#9C9A91] flex items-start gap-2.5">
-            <ShieldAlert className="w-4 h-4 text-[#B8F229] shrink-0 mt-0.5" />
-            <span>
-              <strong className="text-[#F4F1EA]">Zero Browser Private Keys:</strong> Generate keys
-              locally via <code>npm --prefix pqc-service run agent:cli -- keygen</code>. Only the
-              1,952-byte public key is registered here, authorized by your owner EVM wallet
-              signature.
-            </span>
+          <div className="p-3.5 bg-[#151714] border border-[#262924] space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="font-mono text-[10px] uppercase tracking-wider text-[#B8F229] flex items-center gap-1.5">
+                <Terminal className="w-3.5 h-3.5" />
+                Step 1 · Generate Real ML-DSA-65 Keypair Locally
+              </span>
+              <button
+                type="button"
+                onClick={async () => {
+                  try {
+                    await navigator.clipboard.writeText(KEYGEN_COMMAND);
+                    setCopiedKeygen(true);
+                    setTimeout(() => setCopiedKeygen(false), 1800);
+                  } catch {
+                    // Clipboard unavailable in restricted contexts
+                  }
+                }}
+                className="inline-flex items-center gap-1 px-2 py-1 border border-[#2F332C] bg-[#0D0E0D] text-[#F4F1EA] hover:border-[#B8F229] hover:text-[#B8F229] font-mono text-[10px] uppercase tracking-wider cursor-pointer transition-colors"
+              >
+                {copiedKeygen ? (
+                  <>
+                    <Check className="w-3 h-3 text-[#B8F229]" />
+                    Copied
+                  </>
+                ) : (
+                  <>
+                    <Copy className="w-3 h-3" />
+                    Copy Command
+                  </>
+                )}
+              </button>
+            </div>
+            <pre className="p-2.5 bg-[#0D0E0D] border border-[#262924] font-mono text-[11px] text-[#F4F1EA] overflow-x-auto select-all">
+              {KEYGEN_COMMAND}
+            </pre>
+            <div className="text-[11px] text-[#9C9A91] flex items-start gap-2 leading-relaxed">
+              <ShieldAlert className="w-4 h-4 text-[#B8F229] shrink-0 mt-0.5" />
+              <span>
+                <strong className="text-[#F4F1EA]">Zero Browser Private Keys:</strong> The private
+                key is saved locally in <code>.qrygent-local/agent-01.mldsa-key.json</code>{' '}
+                (gitignored). Paste only the printed <code>agentId</code>, <code>keyId</code>, and{' '}
+                <code>publicKeyHex</code> into the form on the right, then sign the MetaMask prompt.
+              </span>
+            </div>
           </div>
         </PqcDarkCard>
 

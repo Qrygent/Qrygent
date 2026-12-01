@@ -18,8 +18,8 @@ import {
   X,
 } from 'lucide-react';
 import { envConfig } from '../../config/env';
-import { truncateHex } from '../../domain/units';
-import { useVerifierHealth, useWalletNetwork } from '../../hooks/useQrygentData';
+import { formatBaseUnits, truncateHex } from '../../domain/units';
+import { useVaultSummary, useVerifierHealth, useWalletNetwork } from '../../hooks/useQrygentData';
 import { TestnetAssetBadge } from '../primitives/AtelierPrimitives';
 
 interface NavItem {
@@ -45,6 +45,11 @@ export function AppShell({ children }: { children: ReactNode }) {
   const location = useLocation();
   const wallet = useWalletNetwork();
   const healthQuery = useVerifierHealth();
+  const vaultQuery = useVaultSummary();
+
+  const vaultSummary = vaultQuery.data?.status === 'ready' ? vaultQuery.data.data : null;
+  const tokenDecimals = wallet.tokenBalance.decimals ?? vaultSummary?.tokenDecimals ?? 6;
+  const tokenSymbol = wallet.tokenBalance.symbol ?? vaultSummary?.tokenSymbol ?? 'tUSD8';
 
   const currentNav =
     NAV_ITEMS.find((item) =>
@@ -193,6 +198,31 @@ export function AppShell({ children }: { children: ReactNode }) {
                   Disconnect
                 </button>
               </div>
+              {wallet.isSupportedChain ? (
+                <div className="pt-2 border-t border-[#262924] grid grid-cols-2 gap-2 font-mono text-[10px]">
+                  <div>
+                    <div className="text-[#7D7B73] uppercase">Wallet {tokenSymbol}</div>
+                    <div className="text-[#B8F229] font-semibold mt-0.5">
+                      {wallet.tokenBalance.rawBalance !== undefined
+                        ? formatBaseUnits(wallet.tokenBalance.rawBalance, tokenDecimals)
+                        : '—'}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-[#7D7B73] uppercase">
+                      Gas ({wallet.nativeBalance.symbol})
+                    </div>
+                    <div className="text-[#F4F1EA] mt-0.5">
+                      {wallet.nativeBalance.rawBalance !== undefined
+                        ? formatBaseUnits(
+                            wallet.nativeBalance.rawBalance,
+                            wallet.nativeBalance.decimals,
+                          )
+                        : '—'}
+                    </div>
+                  </div>
+                </div>
+              ) : null}
               {wallet.isWrongChain && wallet.targetChainId ? (
                 <button
                   type="button"

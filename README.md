@@ -5,6 +5,8 @@
 Qrygent enables autonomous AI and software agents to initiate ERC-20 payments using **ML-DSA-65** (NIST FIPS 204) cryptographic intent signatures while a Solidity vault contract independently enforces spending limits, recipient allowlists, expiry, revocation, and replay protection on-chain.
 
 > **MVP Product:** **Qrygent Vault** — deployed on **QDay Aevum Testnet (`chainId: 44005`)**.
+>
+> **New here? Start with the [User Flow & End-to-End Testing Guide](docs/USER_FLOW_AND_TESTING.md)** — plain-English walkthrough covering MetaMask + `tUSD8` setup, Wallet vs. Vault balances, the 5-step payment flow, and real ML-DSA-65 negative security tests.
 
 ---
 
@@ -164,6 +166,8 @@ npm --prefix frontend run build
 ---
 
 ## Documentation
+- [**User Flow & End-to-End Testing Guide**](docs/USER_FLOW_AND_TESTING.md) *(Start here to use & test the app)*
+- [Vercel + Upstash Deployment Guide](docs/DEPLOYMENT_VERCEL.md)
 - [PRD](docs/PRD.md)
 - [Architecture](docs/ARCHITECTURE.md)
 - [Protocol & API Spec](docs/API.md)

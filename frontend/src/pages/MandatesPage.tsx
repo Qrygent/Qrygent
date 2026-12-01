@@ -12,7 +12,7 @@ import {
   truncateHex,
 } from '../domain/units';
 import type { MandateRecord } from '../domain/types';
-import { useAgents, useMandates, useWalletNetwork } from '../hooks/useQrygentData';
+import { useAgents, useMandates, useVaultSummary, useWalletNetwork } from '../hooks/useQrygentData';
 import {
   QRYGENT_VAULT_ABI,
   VAULT_CONTRACT_INTEGRATION,
@@ -85,6 +85,14 @@ export function MandatesPage() {
   const { writeContractAsync } = useWriteContract();
   const mandatesQuery = useMandates();
   const agentsQuery = useAgents();
+  const vaultQuery = useVaultSummary();
+
+  const vaultOwner =
+    vaultQuery.data?.status === 'ready' ? vaultQuery.data.data.ownerAddress ?? null : null;
+  const isVaultOwner = Boolean(
+    wallet.address && vaultOwner && wallet.address.toLowerCase() === vaultOwner.toLowerCase(),
+  );
+  const isNotVaultOwner = Boolean(wallet.isConnected && vaultOwner && !isVaultOwner);
 
   const registeredAgents =
     agentsQuery.data?.status === 'ready'
@@ -215,7 +223,12 @@ export function MandatesPage() {
     setErrors([]);
     setValidatedDraft(draft);
 
-    if (!canExecuteOnChain || !envConfig.vaultAddress || !envConfig.tokenAddress) {
+    if (!canExecuteOnChain || !envConfig.vaultAddress || !envConfig.tokenAddress || isNotVaultOwner) {
+      if (isNotVaultOwner && vaultOwner) {
+        setErrors([
+          `Policy validated locally, but QrygentVault.createMandate() is owner-only. Connect owner wallet ${vaultOwner} to submit on-chain.`,
+        ]);
+      }
       return;
     }
 
@@ -260,8 +273,12 @@ export function MandatesPage() {
 
   const handleRevokeOnChain = async (mandateId: string) => {
     setRevokeError(null);
-    if (!canExecuteOnChain || !envConfig.vaultAddress) {
-      setRevokeError('Connect the vault owner wallet on the verified testnet to revoke mandates.');
+    if (!canExecuteOnChain || !envConfig.vaultAddress || isNotVaultOwner) {
+      setRevokeError(
+        isNotVaultOwner && vaultOwner
+          ? `Only the QrygentVault owner (${vaultOwner}) can revoke mandates on-chain.`
+          : 'Connect the vault owner wallet on the verified testnet to revoke mandates.',
+      );
       return;
     }
     try {
@@ -549,17 +566,32 @@ export function MandatesPage() {
               </div>
             ) : null}
 
+            {isNotVaultOwner && vaultOwner ? (
+              <div className="p-3 bg-[#B45309]/10 border border-[#B45309]/40 text-xs text-[#141412] space-y-1">
+                <div className="font-mono text-[10px] uppercase tracking-wider font-semibold text-[#B45309]">
+                  Read-Only Wallet (Not Contract Owner)
+                </div>
+                <p className="text-[#5F5E56] leading-relaxed">
+                  Only the contract owner (<code>{truncateHex(vaultOwner, 6, 4)}</code>) can create
+                  or revoke mandates on this vault. You can still validate mandate math locally
+                  without spending gas.
+                </p>
+              </div>
+            ) : null}
+
             <button
               type="submit"
-              disabled={isSubmitting}
-              className="w-full py-2.5 px-4 bg-[#0D0E0D] text-[#B8F229] font-mono text-xs uppercase tracking-wider flex items-center justify-center gap-2 cursor-pointer hover:bg-[#1a1c19] disabled:opacity-50"
+              disabled={isSubmitting || (canExecuteOnChain && isNotVaultOwner)}
+              className="w-full py-2.5 px-4 bg-[#0D0E0D] text-[#B8F229] font-mono text-xs uppercase tracking-wider flex items-center justify-center gap-2 cursor-pointer hover:bg-[#1a1c19] disabled:opacity-50 disabled:cursor-not-allowed"
             >
               <Lock className="w-3.5 h-3.5" />
               {isSubmitting
                 ? 'Submitting On-Chain…'
-                : canExecuteOnChain
-                  ? 'Create Mandate On-Chain'
-                  : 'Validate Mandate Policy'}
+                : canExecuteOnChain && isNotVaultOwner && vaultOwner
+                  ? `Owner Wallet Required (${truncateHex(vaultOwner, 6, 4)})`
+                  : canExecuteOnChain
+                    ? 'Create Mandate On-Chain'
+                    : 'Validate Mandate Policy'}
             </button>
           </form>
         </LedgerCard>
@@ -628,8 +660,13 @@ export function MandatesPage() {
                         <button
                           type="button"
                           onClick={() => handleRevokeOnChain(m.mandateId)}
-                          disabled={revokingId === m.mandateId || !canExecuteOnChain}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 border border-[#C81E3A] text-[#C81E3A] font-mono text-[10px] uppercase tracking-wider hover:bg-[#C81E3A] hover:text-white transition-colors cursor-pointer disabled:opacity-45"
+                          disabled={revokingId === m.mandateId || !canExecuteOnChain || isNotVaultOwner}
+                          title={
+                            isNotVaultOwner && vaultOwner
+                              ? `Owner wallet ${vaultOwner} required to revoke on-chain`
+                              : undefined
+                          }
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 border border-[#C81E3A] text-[#C81E3A] font-mono text-[10px] uppercase tracking-wider hover:bg-[#C81E3A] hover:text-white transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
                         >
                           <Ban className="w-3 h-3" />
                           {revokingId === m.mandateId ? 'Revoking…' : 'Revoke On-Chain'}

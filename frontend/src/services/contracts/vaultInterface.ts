@@ -34,6 +34,7 @@ export interface VaultSummaryData {
   tokenSymbol: string;
   tokenDecimals: number;
   activeMandateCount: number;
+  ownerAddress?: Address;
   verifierSigner?: string;
 }
 
@@ -93,12 +94,17 @@ export async function fetchVaultSummary(): Promise<ServiceResult<VaultSummaryDat
   }
 
   try {
-    const [totalBalance, verifierSigner, meta, mandatesRes] = await Promise.all([
+    const [totalBalance, ownerAddress, verifierSigner, meta, mandatesRes] = await Promise.all([
       client.readContract({
         abi: QRYGENT_VAULT_ABI,
         address: envConfig.vaultAddress,
         functionName: 'vaultBalances',
         args: [envConfig.tokenAddress],
+      }),
+      client.readContract({
+        abi: QRYGENT_VAULT_ABI,
+        address: envConfig.vaultAddress,
+        functionName: 'owner',
       }),
       client.readContract({
         abi: QRYGENT_VAULT_ABI,
@@ -128,6 +134,7 @@ export async function fetchVaultSummary(): Promise<ServiceResult<VaultSummaryDat
         tokenSymbol: meta.symbol,
         tokenDecimals: meta.decimals,
         activeMandateCount: activeMandates.length,
+        ownerAddress,
         verifierSigner,
       },
     };

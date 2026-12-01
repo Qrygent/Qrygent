@@ -1,5 +1,15 @@
 import { Link } from 'react-router-dom';
-import { ArrowUpRight, CheckCircle2, CircleDashed, ExternalLink, KeyRound, ShieldCheck, Vault } from 'lucide-react';
+import {
+  ArrowRight,
+  ArrowUpRight,
+  CheckCircle2,
+  CircleDashed,
+  ExternalLink,
+  KeyRound,
+  ShieldCheck,
+  Vault,
+  Wallet,
+} from 'lucide-react';
 import { buildExplorerTxUrl } from '../config/chain';
 import { envConfig } from '../config/env';
 import { formatBaseUnits, truncateHex } from '../domain/units';
@@ -38,60 +48,127 @@ export function OverviewPage() {
 
   const vault = vaultQuery.data;
   const health = healthQuery.data;
+  const vaultReady = Boolean(
+    envConfig.capabilities.hasVaultConfig &&
+      VAULT_CONTRACT_INTEGRATION.abiReady &&
+      vault?.status === 'ready',
+  );
+  const verifierOnline = health?.status === 'healthy';
 
   const pipelineState = {
     ...IDLE_PIPELINE_STATE,
-    stage3VerifierSig:
-      health?.status === 'healthy'
-        ? ('idle' as const)
-        : health?.status === 'unreachable'
-          ? ('rejected' as const)
-          : ('unavailable' as const),
-    stage4FreshnessMandate:
-      health?.status === 'healthy' ? ('idle' as const) : ('unavailable' as const),
-    stage5Eip712Attestation:
-      health?.status === 'healthy' ? ('idle' as const) : ('unavailable' as const),
+    stage3VerifierSig: verifierOnline
+      ? ('idle' as const)
+      : health?.status === 'unreachable'
+        ? ('rejected' as const)
+        : ('unavailable' as const),
+    stage4FreshnessMandate: verifierOnline ? ('idle' as const) : ('unavailable' as const),
+    stage5Eip712Attestation: verifierOnline ? ('idle' as const) : ('unavailable' as const),
+    stage6ContractEnforce: vaultReady ? ('idle' as const) : ('unavailable' as const),
+    stage7Settlement: vaultReady ? ('idle' as const) : ('unavailable' as const),
     summaryNote:
-      health?.status === 'healthy'
-        ? 'Verifier Online · Vault ABI Pending'
-        : 'Awaiting Live Verifier & Vault Contract',
+      verifierOnline && vaultReady
+        ? `Verifier Online · QrygentVault Live (Chain ${envConfig.chainId})`
+        : verifierOnline
+          ? 'Verifier Online · Configure Vault Env'
+          : vaultReady
+            ? 'Vault Live · Start PQC Verifier'
+            : 'Awaiting Live Verifier & Vault Contract',
   };
+
+  const agentCount = agentsQuery.data?.status === 'ready' ? agentsQuery.data.data.length : 0;
+  const mandateCount = mandatesQuery.data?.status === 'ready' ? mandatesQuery.data.data.length : 0;
+  const paymentCount = paymentsQuery.data?.status === 'ready' ? paymentsQuery.data.data.length : 0;
+
+  const guidedSteps = [
+    {
+      step: '01',
+      title: 'Connect Wallet',
+      done: wallet.isSupportedChain,
+      detail: wallet.isSupportedChain
+        ? `${truncateHex(wallet.address ?? '', 4, 4)} on Chain ${envConfig.chainId}`
+        : 'Connect MetaMask / Rabby on QDay Aevum (44005)',
+      to: '/settings',
+      cta: wallet.isSupportedChain ? 'Wallet Ready' : 'Connect',
+    },
+    {
+      step: '02',
+      title: 'Fund Vault',
+      done: Boolean(vault?.status === 'ready' && vault.data.totalBalance > 0n),
+      detail:
+        vault?.status === 'ready'
+          ? `${formatBaseUnits(vault.data.totalBalance, vault.data.tokenDecimals)} ${vault.data.tokenSymbol} inside vault`
+          : 'Deposit test tUSD8 tokens into QrygentVault',
+      to: '/vault',
+      cta: 'Open Vault',
+    },
+    {
+      step: '03',
+      title: 'Register Agent Key',
+      done: agentCount > 0,
+      detail:
+        agentCount > 0
+          ? `${agentCount} ML-DSA-65 agent key(s) registered`
+          : 'Generate local ML-DSA-65 key & register public key',
+      to: '/agents',
+      cta: 'Open Agents',
+    },
+    {
+      step: '04',
+      title: 'Create Mandate',
+      done: mandateCount > 0,
+      detail:
+        mandateCount > 0
+          ? `${mandateCount} on-chain spending mandate(s)`
+          : 'Set allowed recipient, max per tx, total budget & expiry',
+      to: '/mandates',
+      cta: 'Open Mandates',
+    },
+    {
+      step: '05',
+      title: 'Verify & Pay',
+      done: paymentCount > 0,
+      detail:
+        paymentCount > 0
+          ? `${paymentCount} payment(s) settled on-chain`
+          : 'Sign via agent CLI → verify ML-DSA-65 → execute on-chain',
+      to: '/payments',
+      cta: 'Run Payment',
+    },
+  ];
 
   const readinessItems = [
     {
-      label: 'EVM Wallet (Injected)',
-      ready: wallet.isConnected,
+      label: 'EVM Wallet (Connected)',
+      ready: wallet.isSupportedChain,
       detail: wallet.isConnected
         ? wallet.isWrongChain
-          ? `Connected on wrong chain (${wallet.activeChainId})`
-          : 'Connected'
-        : 'Ready to connect',
+          ? `Wrong chain (${wallet.activeChainId})`
+          : `Connected (${truncateHex(wallet.address ?? '', 4, 4)})`
+        : 'Click Connect in sidebar',
     },
     {
       label: 'Target Testnet RPC',
       ready: envConfig.capabilities.hasChainConfig,
       detail: envConfig.capabilities.hasChainConfig
-        ? `Chain ${envConfig.chainId}`
+        ? `QDay Aevum (${envConfig.chainId})`
         : 'Missing VITE_CHAIN_ID / VITE_RPC_URL',
     },
     {
       label: 'Vault Smart Contract',
       ready: Boolean(envConfig.capabilities.hasVaultConfig && VAULT_CONTRACT_INTEGRATION.abiReady),
       detail: envConfig.vaultAddress
-        ? VAULT_CONTRACT_INTEGRATION.abiReady
-          ? `Connected (${envConfig.vaultAddress.slice(0, 6)}…${envConfig.vaultAddress.slice(-4)})`
-          : 'Address set · ABI pending handoff'
-        : 'Missing VITE_VAULT_ADDRESS & ABI',
+        ? `Live (${envConfig.vaultAddress.slice(0, 6)}…${envConfig.vaultAddress.slice(-4)})`
+        : 'Missing VITE_VAULT_ADDRESS',
     },
     {
       label: 'PQC Verifier Service',
-      ready: health?.status === 'healthy',
-      detail:
-        health?.status === 'healthy'
-          ? `Online (${health.latencyMs ?? 0}ms)`
-          : health?.status === 'unconfigured'
-            ? 'Missing VITE_PQC_SERVICE_BASE_URL'
-            : 'Offline / Unreachable',
+      ready: verifierOnline,
+      detail: verifierOnline
+        ? `Online (${health?.latencyMs ?? 0}ms)`
+        : health?.status === 'unconfigured'
+          ? 'Missing VITE_PQC_SERVICE_BASE_URL'
+          : 'Offline / Unreachable',
     },
   ];
 
@@ -101,102 +178,202 @@ export function OverviewPage() {
         index="01"
         eyebrow="Control & Observability Surface"
         title="Vault & Authorization Overview"
-        description="Real-time status of vault liquidity, registered ML-DSA-65 agent identities, on-chain payment mandates, and dual-stage authorization telemetry."
+        description="Real-time on-chain balances from QrygentVault, your connected wallet balance, registered ML-DSA-65 agent identities, and step-by-step payment authorization."
         actions={
           <>
             <Link
               to="/payments"
               className="inline-flex items-center gap-1.5 px-4 py-2.5 border border-[#141412] bg-white text-xs font-mono uppercase tracking-wider text-[#141412] hover:bg-[#ECEAE3] transition-colors"
             >
-              Inspect Authorization
+              Verify &amp; Execute Payment
               <ArrowUpRight className="w-3.5 h-3.5" />
             </Link>
             <Link
               to="/mandates"
               className="inline-flex items-center gap-1.5 px-4 py-2.5 bg-[#0D0E0D] text-[#B8F229] text-xs font-mono uppercase tracking-wider hover:bg-[#1a1c19] transition-colors"
             >
-              + Draft Mandate
+              + Create Mandate
             </Link>
           </>
         }
       />
 
-      {/* Sculptural Hero Ledger Strip */}
+      {/* Interactive 5-Step Guided Flow */}
+      <section aria-label="Five-step guided workflow" className="space-y-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="font-mono text-[11px] uppercase tracking-[0.12em] text-[#5F5E56]">
+            How Qrygent Works — Follow Steps 01 → 05
+          </span>
+          <span className="font-mono text-[10px] text-[#5F5E56]">
+            Every indicator below reflects live blockchain &amp; verifier state
+          </span>
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+          {guidedSteps.map((s) => (
+            <Link
+              key={s.step}
+              to={s.to}
+              className={`group p-4 border rounded-[2px] flex flex-col justify-between gap-3 transition-colors ${
+                s.done
+                  ? 'bg-[#FFFFFF] border-[#2E4A00]/35 hover:border-[#2E4A00]'
+                  : 'bg-[#FFFFFF] border-[#141412]/15 hover:border-[#141412]'
+              }`}
+            >
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between font-mono text-[10px]">
+                  <span className={s.done ? 'text-[#2E4A00] font-semibold' : 'text-[#5F5E56]'}>
+                    STEP {s.step}
+                  </span>
+                  {s.done ? (
+                    <CheckCircle2 className="w-3.5 h-3.5 text-[#2E4A00]" />
+                  ) : (
+                    <CircleDashed className="w-3.5 h-3.5 text-[#5F5E56]" />
+                  )}
+                </div>
+                <div className="text-xs font-semibold text-[#141412]">{s.title}</div>
+                <p className="text-[11px] text-[#5F5E56] leading-snug">{s.detail}</p>
+              </div>
+              <div className="font-mono text-[10px] uppercase tracking-wider text-[#141412] inline-flex items-center gap-1 group-hover:underline">
+                {s.cta}
+                <ArrowRight className="w-3 h-3" />
+              </div>
+            </Link>
+          ))}
+        </div>
+      </section>
+
+      {/* Sculptural Hero Ledger Strip — Clearly Separating Vault vs. Wallet */}
       <section
-        aria-label="Vault financial summary"
+        aria-label="Vault and wallet live balances"
         className="grid grid-cols-1 lg:grid-cols-12 gap-4"
       >
         <LedgerCard className="lg:col-span-7 p-6 flex flex-col justify-between gap-6">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#5F5E56]">
-              Total Vault Balance · On-Chain Test Token
+              Live On-Chain Balances · Vault Contract vs. Your Wallet
             </span>
             <TestnetAssetBadge />
           </div>
 
-          {vault?.status === 'ready' ? (
-            <div className="space-y-4">
-              <div className="flex items-baseline gap-3">
-                <span className="font-mono text-4xl sm:text-5xl font-light tracking-tight text-[#141412] tabular-nums">
-                  {formatBaseUnits(vault.data.totalBalance, vault.data.tokenDecimals)}
-                </span>
-                <span className="font-mono text-xs uppercase px-2 py-0.5 bg-[#141412] text-[#F7F5F0]">
-                  {vault.data.tokenSymbol}
-                </span>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
+            {/* Vault Contract Balance */}
+            <div className="space-y-2">
+              <div className="font-mono text-[10px] uppercase tracking-wider text-[#5F5E56] flex items-center gap-1.5">
+                <Vault className="w-3.5 h-3.5 text-[#141412]" />
+                Deposited Inside Vault Contract
               </div>
-              <div className="grid grid-cols-3 gap-4 pt-4 border-t border-[#141412]/10 font-mono text-xs">
-                <div>
-                  <div className="text-[10px] uppercase text-[#5F5E56]">Available</div>
-                  <div className="font-semibold mt-1">
-                    {formatBaseUnits(vault.data.availableBudget, vault.data.tokenDecimals)}
+              {vault?.status === 'ready' ? (
+                <>
+                  <div className="flex items-baseline gap-2.5">
+                    <span className="font-mono text-4xl font-light tracking-tight text-[#141412] tabular-nums">
+                      {formatBaseUnits(vault.data.totalBalance, vault.data.tokenDecimals)}
+                    </span>
+                    <span className="font-mono text-xs uppercase px-2 py-0.5 bg-[#141412] text-[#F7F5F0]">
+                      {vault.data.tokenSymbol}
+                    </span>
                   </div>
-                </div>
-                <div>
-                  <div className="text-[10px] uppercase text-[#5F5E56]">Committed</div>
-                  <div className="font-semibold mt-1">
-                    {formatBaseUnits(vault.data.committedBudget, vault.data.tokenDecimals)}
+                  <p className="text-[11px] text-[#5F5E56] leading-snug">
+                    Held by contract{' '}
+                    <code className="text-[#141412]">
+                      {envConfig.vaultAddress ? truncateHex(envConfig.vaultAddress, 6, 4) : '—'}
+                    </code>{' '}
+                    for agent payments (not your personal wallet balance).
+                  </p>
+                </>
+              ) : (
+                <>
+                  <div className="flex items-baseline gap-2.5">
+                    <span className="font-mono text-4xl font-light text-[#141412]/35">—</span>
+                    <ZoneBadge tone="warning">Vault Contract Unconfigured</ZoneBadge>
                   </div>
-                </div>
-                <div>
-                  <div className="text-[10px] uppercase text-[#5F5E56]">Total Spent</div>
-                  <div className="font-semibold mt-1">
-                    {formatBaseUnits(vault.data.totalSpent, vault.data.tokenDecimals)}
+                  <p className="text-[11px] text-[#5F5E56]">
+                    Configure verified testnet addresses in{' '}
+                    <Link to="/settings" className="underline text-[#141412]">
+                      Settings
+                    </Link>
+                    .
+                  </p>
+                </>
+              )}
+            </div>
+
+            {/* Connected Personal Wallet Balance */}
+            <div className="space-y-2 sm:border-l sm:border-[#141412]/10 sm:pl-6">
+              <div className="font-mono text-[10px] uppercase tracking-wider text-[#5F5E56] flex items-center gap-1.5">
+                <Wallet className="w-3.5 h-3.5 text-[#2E4A00]" />
+                In Your Connected Wallet
+              </div>
+              {wallet.tokenBalance.enabled &&
+              wallet.tokenBalance.rawBalance !== undefined &&
+              wallet.tokenBalance.decimals !== undefined ? (
+                <>
+                  <div className="flex items-baseline gap-2.5">
+                    <span className="font-mono text-4xl font-light tracking-tight text-[#141412] tabular-nums">
+                      {formatBaseUnits(
+                        wallet.tokenBalance.rawBalance,
+                        wallet.tokenBalance.decimals,
+                      )}
+                    </span>
+                    <span className="font-mono text-xs uppercase px-2 py-0.5 bg-[#ECEAE3] text-[#141412] border border-[#141412]/15">
+                      {wallet.tokenBalance.symbol ?? 'tUSD8'}
+                    </span>
                   </div>
-                </div>
+                  <p className="text-[11px] text-[#5F5E56] leading-snug">
+                    Gas balance:{' '}
+                    <strong className="font-mono text-[#141412]">
+                      {wallet.nativeBalance.rawBalance !== undefined
+                        ? `${formatBaseUnits(wallet.nativeBalance.rawBalance, wallet.nativeBalance.decimals, 4)} ${wallet.nativeBalance.symbol}`
+                        : '—'}
+                    </strong>{' '}
+                    · Go to{' '}
+                    <Link to="/vault" className="underline text-[#141412] font-medium">
+                      02 · Vault
+                    </Link>{' '}
+                    to deposit.
+                  </p>
+                </>
+              ) : (
+                <>
+                  <div className="font-mono text-4xl font-light text-[#141412]/35">—</div>
+                  <p className="text-[11px] text-[#5F5E56] leading-snug">
+                    {wallet.isConnected
+                      ? wallet.isWrongChain
+                        ? `Switch wallet to Chain ${envConfig.chainId} to read live wallet balance.`
+                        : 'Loading wallet token balance from RPC…'
+                      : 'Connect your EVM wallet in the left sidebar to see your real tUSD8 & tQDAY balance.'}
+                  </p>
+                </>
+              )}
+            </div>
+          </div>
+
+          {/* Vault Accounting Breakdown */}
+          <div className="grid grid-cols-3 gap-4 pt-4 border-t border-[#141412]/10 font-mono text-xs">
+            <div>
+              <div className="text-[10px] uppercase text-[#5F5E56]">Vault Available</div>
+              <div className="font-semibold mt-1 text-[#141412]">
+                {vault?.status === 'ready'
+                  ? `${formatBaseUnits(vault.data.availableBudget, vault.data.tokenDecimals)} ${vault.data.tokenSymbol}`
+                  : '—'}
               </div>
             </div>
-          ) : (
-            <div className="space-y-4">
-              <div className="flex items-baseline gap-3">
-                <span className="font-mono text-5xl font-light tracking-tight text-[#141412]/35">
-                  —
-                </span>
-                <ZoneBadge tone="warning">Vault Contract Unconfigured</ZoneBadge>
-              </div>
-              <p className="text-xs text-[#5F5E56] leading-relaxed max-w-xl">
-                No balance is fabricated before the Vault smart contract is deployed and its ABI is
-                supplied. Connect your wallet and configure verified testnet addresses in{' '}
-                <Link to="/settings" className="underline text-[#141412] font-medium">
-                  Settings
-                </Link>
-                .
-              </p>
-              <div className="grid grid-cols-3 gap-4 pt-4 border-t border-[#141412]/10 font-mono text-xs text-[#5F5E56]">
-                <div>
-                  <div className="text-[10px] uppercase">Available Budget</div>
-                  <div className="mt-1">—</div>
-                </div>
-                <div>
-                  <div className="text-[10px] uppercase">Committed</div>
-                  <div className="mt-1">—</div>
-                </div>
-                <div>
-                  <div className="text-[10px] uppercase">Total Spent</div>
-                  <div className="mt-1">—</div>
-                </div>
+            <div>
+              <div className="text-[10px] uppercase text-[#5F5E56]">Mandate Committed</div>
+              <div className="font-semibold mt-1 text-[#141412]">
+                {vault?.status === 'ready'
+                  ? `${formatBaseUnits(vault.data.committedBudget, vault.data.tokenDecimals)} ${vault.data.tokenSymbol}`
+                  : '—'}
               </div>
             </div>
-          )}
+            <div>
+              <div className="text-[10px] uppercase text-[#5F5E56]">Total Paid Out</div>
+              <div className="font-semibold mt-1 text-[#141412]">
+                {vault?.status === 'ready'
+                  ? `${formatBaseUnits(vault.data.totalSpent, vault.data.tokenDecimals)} ${vault.data.tokenSymbol}`
+                  : '—'}
+              </div>
+            </div>
+          </div>
         </LedgerCard>
 
         {/* Live Integration Readiness Spine Card */}
@@ -251,7 +428,7 @@ export function OverviewPage() {
           <p className="text-[11px] text-[#5F5E56]">
             {agentsQuery.data?.status === 'ready'
               ? 'Bound to ML-DSA-65 public keys'
-              : 'Registry source pending Milestone 0'}
+              : 'Connect PQC verifier to read registered keys'}
           </p>
         </LedgerCard>
 
@@ -266,7 +443,7 @@ export function OverviewPage() {
           <p className="text-[11px] text-[#5F5E56]">
             {mandatesQuery.data?.status === 'ready'
               ? 'Enforced independently on-chain'
-              : 'Vault ABI required for mandate reads'}
+              : 'Configure Vault env to read mandates'}
           </p>
         </LedgerCard>
 
@@ -382,16 +559,32 @@ export function OverviewPage() {
                 </div>
               ))}
             </LedgerCard>
+          ) : contractEvents.data?.status === 'ready' && contractEvents.data.data.length > 0 ? (
+            <LedgerCard className="divide-y divide-[#141412]/10">
+              {contractEvents.data.data.slice(0, 4).map((evt) => (
+                <div key={evt.id} className="p-3.5 space-y-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <ZoneBadge tone="vault">{evt.code}</ZoneBadge>
+                    <span className="font-mono text-[10px] text-[#5F5E56]">Smart Contract</span>
+                  </div>
+                  <p className="text-xs text-[#141412]">{evt.summary}</p>
+                </div>
+              ))}
+            </LedgerCard>
+          ) : verifierEvents.data?.status === 'ready' && contractEvents.data?.status === 'ready' ? (
+            <LedgerCard className="p-5 text-xs text-[#5F5E56]">
+              Connected to both PQC Verifier and QrygentVault. Zero security events recorded yet.
+            </LedgerCard>
           ) : verifierEvents.data?.status === 'unconfigured' ||
             verifierEvents.data?.status === 'error' ||
             contractEvents.data?.status === 'unconfigured' ? (
             <UnavailableIntegrationCard
               compact
               title="Security Event Feeds Pending Live Services"
-              reason="Qrygent separates off-chain PQC verifier rejections from on-chain smart contract reverts. Start pqc-service for Layer 1 events and supply the Vault event ABI for Layer 2 events."
+              reason="Qrygent separates off-chain PQC verifier rejections from on-chain smart contract reverts. Start pqc-service for Layer 1 events and configure Vault env for Layer 2 events."
               missing={[
                 'Running pqc-service at VITE_PQC_SERVICE_BASE_URL (Layer 1)',
-                'Vault contract events ABI (Layer 2)',
+                'Configured Vault contract env vars (Layer 2)',
               ]}
               owner="Shared (Product/PQC + Smart Contract Lead)"
             />
