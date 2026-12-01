@@ -104,36 +104,36 @@ export function OverviewPage() {
     },
     {
       step: '03',
-      title: 'Register Agent Key',
+      title: 'Create AI Agent',
       done: agentCount > 0,
       detail:
         agentCount > 0
-          ? `${agentCount} ML-DSA-65 agent key(s) registered`
-          : 'Generate local ML-DSA-65 key & register public key',
+          ? `${agentCount} quantum-safe AI agent(s) registered`
+          : 'Create a real ML-DSA-65 agent key in 1 click (or CLI)',
       to: '/agents',
       cta: 'Open Agents',
     },
     {
       step: '04',
-      title: 'Create Mandate',
+      title: 'Set Spending Rules',
       done: mandateCount > 0,
       detail:
         mandateCount > 0
-          ? `${mandateCount} on-chain spending mandate(s)`
-          : 'Set allowed recipient, max per tx, total budget & expiry',
+          ? `${mandateCount} on-chain spending rule(s) active`
+          : 'Set allowed recipient, max per payment, total budget & expiry',
       to: '/mandates',
       cta: 'Open Mandates',
     },
     {
       step: '05',
-      title: 'Verify & Pay',
+      title: 'Test Payment & Hacks',
       done: paymentCount > 0,
       detail:
         paymentCount > 0
           ? `${paymentCount} payment(s) settled on-chain`
-          : 'Sign via agent CLI → verify ML-DSA-65 → execute on-chain',
+          : 'Run 1-click real ML-DSA-65 payments & tamper/replay tests',
       to: '/payments',
-      cta: 'Run Payment',
+      cta: 'Run Simulator',
     },
   ];
 
@@ -197,6 +197,62 @@ export function OverviewPage() {
           </>
         }
       />
+
+      {/* Plain-English 30-Second Explainer */}
+      <LedgerCard className="p-5 sm:p-6 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <div className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#2E4A00] font-semibold">
+              In Plain English · 30-Second Guide
+            </div>
+            <h2 className="font-display text-lg font-bold text-[#141412] mt-0.5">
+              Think of Qrygent Like a Corporate Spending Card for Your AI Bot
+            </h2>
+          </div>
+          <Link
+            to="/agents"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#0D0E0D] text-[#B8F229] font-mono text-[11px] uppercase tracking-wider hover:bg-[#1a1c19] transition-colors"
+          >
+            Try 1-Click AI Agent Demo
+            <ArrowRight className="w-3.5 h-3.5" />
+          </Link>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+          <div className="p-3.5 bg-[#F7F5F0] border border-[#141412]/10 space-y-1">
+            <div className="font-mono text-[10px] uppercase text-[#5F5E56]">1 · Your Safe (Vault)</div>
+            <div className="font-semibold text-[#141412]">You hold the vault</div>
+            <p className="text-[11px] text-[#5F5E56] leading-relaxed">
+              Deposit test <code>tUSD8</code> into a smart contract safe. Your bot never gets your
+              wallet&apos;s private key.
+            </p>
+          </div>
+          <div className="p-3.5 bg-[#F7F5F0] border border-[#141412]/10 space-y-1">
+            <div className="font-mono text-[10px] uppercase text-[#5F5E56]">2 · Your AI Bot</div>
+            <div className="font-semibold text-[#141412]">Quantum-safe ID badge</div>
+            <p className="text-[11px] text-[#5F5E56] leading-relaxed">
+              Each bot signs payment requests with its own real <strong>ML-DSA-65</strong>{' '}
+              post-quantum keypair.
+            </p>
+          </div>
+          <div className="p-3.5 bg-[#F7F5F0] border border-[#141412]/10 space-y-1">
+            <div className="font-mono text-[10px] uppercase text-[#5F5E56]">3 · Spending Rules</div>
+            <div className="font-semibold text-[#141412]">Strict on-chain limits</div>
+            <p className="text-[11px] text-[#5F5E56] leading-relaxed">
+              Lock who the bot can pay, max per purchase, total budget, expiry date, and instant
+              kill-switch revocation.
+            </p>
+          </div>
+          <div className="p-3.5 bg-[#F7F5F0] border border-[#141412]/10 space-y-1">
+            <div className="font-mono text-[10px] uppercase text-[#5F5E56]">4 · Double-Lock Check</div>
+            <div className="font-semibold text-[#141412]">Tampering blocked live</div>
+            <p className="text-[11px] text-[#5F5E56] leading-relaxed">
+              Every payment passes off-chain quantum signature verification <em>and</em> independent
+              smart contract checks.
+            </p>
+          </div>
+        </div>
+      </LedgerCard>
 
       {/* Interactive 5-Step Guided Flow */}
       <section aria-label="Five-step guided workflow" className="space-y-2.5">

@@ -148,7 +148,15 @@ Follow the live **5-Step Guided Flow** banner on the **01 Overview** page:
 4. Confirm the **Vault Deposited Balance** increases immediately and the transaction link opens cleanly on `https://explorer-test.qday.info`.
 
 ### Step 3 · Generate & Register an Agent's ML-DSA-65 Key (`03 Agents & ML-DSA`)
-1. Go to **03 Agents & ML-DSA** and click **Copy Command** in the dark panel (or run in your terminal):
+
+**Option A — Easy Mode (1 Click in Browser, No Terminal Needed):**
+1. Go to **03 Agents & ML-DSA**.
+2. Keep or edit the **AI Bot Display Name** (e.g., `Demo Treasury AI Bot`) and click **1-Click Create & Register AI Agent**.
+3. The app generates a **100% real NIST FIPS 204 ML-DSA-65 keypair** (`1,952`-byte public key) inside ephemeral browser memory (never written to disk, wiped on refresh) and asks MetaMask for 1 gasless EIP-191 ownership signature.
+4. Your agent immediately appears in the live registry and is ready for 1-click signing on **05 Payments**!
+
+**Option B — Advanced / Production CLI Mode (Zero Browser Private Keys):**
+1. Click **Copy Command** in the dark panel (or run in your terminal):
    ```bash
    npm --prefix pqc-service run agent:cli -- keygen
    ```
@@ -156,9 +164,7 @@ Follow the live **5-Step Guided Flow** banner on the **01 Overview** page:
    - `agentId` (`0x...`, 66 chars)
    - `keyId` (`0x...`, 66 chars)
    - `publicKeyHex` (1,952 bytes)
-3. Paste those three values into **Register Public Key**, give the agent a name (e.g. `Treasury Test Agent`), and click **Sign & Register ML-DSA-65 Key**.
-4. Approve the MetaMask **EIP-191 personal signature** prompt (gasless, proves you own the agent).
-5. Your agent now appears in **Registered Agents & Key Rotation History** with its SHA-256 public-key fingerprint and deterministic lattice visual.
+3. Paste those three values into **Register Public Key**, give the agent a name, and click **Sign & Register ML-DSA-65 Key** + approve MetaMask.
 
 ### Step 4 · Create an On-Chain Spending Mandate (`04 Mandates`)
 *(Requires connecting the contract `owner()` wallet.)*
@@ -173,9 +179,18 @@ Follow the live **5-Step Guided Flow** banner on the **01 Overview** page:
 6. The new mandate appears in **Active & Historical Mandates** with its `mandateId` (`0x...`), utilization bar, and instant **Revoke Mandate** kill switch.
 
 ### Step 5 · Sign, Verify & Execute a Real Payment (`05 Payments`)
-1. Go to **05 Payments**.
-2. In the dark **Step 1 · Sign a Real ML-DSA-65 Payment Envelope Locally** panel, pick your active mandate from the dropdown (it auto-fills `--chain-id`, `--vault`, `--token`, `--mandate-id`, `--recipient`, and `--amount`).
-3. Click **Copy** and run the command in your terminal. Example:
+
+**Option A — Easy Mode (1-Click Real ML-DSA-65 Simulator):**
+1. Go to **05 Payments** (Easy Mode is selected by default).
+2. Confirm your Test AI Agent is selected (or click **1-Click Create & Register Test AI Agent** inline if you skipped Step 3).
+3. Enter a human amount (e.g. `0.1` `tUSD8`) and recipient address, then click:
+   - **Sign & Verify Valid Payment** → signs a real `3,309`-byte ML-DSA-65 signature in browser memory, sends it to `POST /v1/payments/verify`, lights up Stages 1–5, and shows the real EIP-712 attestation receipt (click **Inspect Raw Proof JSON** to view the exact signed JSON).
+   - **Hack: Tamper Amount** / **Hack: Corrupt Sig** / **Hack: Replay Same Tx** → watch Layer 1 block every attack fail-closed in real time!
+4. When a valid EIP-712 attestation is issued (requires `VERIFIER_ATTESTATION_PRIVATE_KEY` in `pqc-service/.env`) and an active on-chain mandate matches, click **Execute Authorized Payment On-Chain** and confirm in MetaMask.
+
+**Option B — Advanced CLI / Raw JSON Mode:**
+1. Switch to **Advanced CLI / Raw JSON** on **05 Payments**.
+2. Copy the pre-filled `agent:cli -- sign` command and run it in your terminal. Example:
    ```bash
    npm --prefix pqc-service run agent:cli -- sign \
      --chain-id 44005 \
@@ -185,14 +200,7 @@ Follow the live **5-Step Guided Flow** banner on the **01 Overview** page:
      --recipient <APPROVED_RECIPIENT_0x> \
      --amount 100000
    ```
-4. Copy the entire printed JSON envelope and paste it into **Submit Signed ML-DSA-65 Envelope**.
-5. Click **Verify Signature & Request EIP-712 Attestation**:
-   - Stages 1–5 in the **7-Stage Authorization Pipeline** turn verified.
-   - The **Cryptographic Receipt Inspector** shows `ML-DSA-65 Verified · EIP-712 Attestation Issued`, the `requestDigest`, `publicKeyFingerprint`, `verifier`, `nonce`, and `deadline`.
-6. Click **Execute Authorized Payment On-Chain** and confirm in MetaMask:
-   - Stages 6–7 turn verified.
-   - `QrygentVault` transfers `0.1 tUSD8` (`100000` base units) to the recipient.
-   - The payment appears in **On-Chain Payment History** with a clickable QDay explorer link, and your Vault & Mandate balances update automatically!
+3. Paste the printed JSON envelope into **Submit Signed ML-DSA-65 Envelope**, click **Verify Signature & Request EIP-712 Attestation**, then click **Execute Authorized Payment On-Chain**.
 
 ---
 
@@ -252,4 +260,4 @@ npm --prefix frontend run typecheck
 npm --prefix frontend test
 npm --prefix frontend run build
 ```
-- Runs unit and component tests covering base-unit math, environment validation, PQC verifier client schema enforcement, mandate form validation, private-key paste blocking, and honest unconfigured/security states (`21/21` tests).
+- Runs unit and component tests covering base-unit math, environment validation, PQC verifier client schema enforcement, real browser ML-DSA-65 parity against `docs/CANONICAL_TEST_VECTOR.json`, mandate form validation, private-key paste blocking, and honest unconfigured/security states (`23/23` tests).

@@ -1,6 +1,8 @@
-import { useState, type FormEvent } from 'react';
+import { useState, useSyncExternalStore, type FormEvent } from 'react';
+import { Link } from 'react-router-dom';
 import type { Hex } from 'viem';
 import {
+  ArrowRight,
   Ban,
   Check,
   CheckCircle2,
@@ -10,7 +12,9 @@ import {
   RefreshCw,
   RotateCw,
   ShieldAlert,
+  Sparkles,
   Terminal,
+  Trash2,
 } from 'lucide-react';
 import { formatUtcTimestamp, truncateHex } from '../domain/units';
 import {
@@ -20,6 +24,13 @@ import {
   useRotateAgentKey,
   useWalletNetwork,
 } from '../hooks/useQrygentData';
+import {
+  clearSessionTestAgents,
+  generateBrowserMldsa65Agent,
+  getSessionTestAgents,
+  saveSessionTestAgent,
+  subscribeSessionTestAgents,
+} from '../services/pqcVerifier/browserAgentSimulator';
 import {
   buildOwnerKeyAuthMessage,
   computePublicKeyFingerprintBrowser,
@@ -44,6 +55,16 @@ export function AgentsPqcPage() {
   const rotateMutation = useRotateAgentKey();
   const revokeMutation = useRevokeAgentKey();
 
+  const sessionAgents = useSyncExternalStore(
+    subscribeSessionTestAgents,
+    getSessionTestAgents,
+  );
+
+  const [quickLabel, setQuickLabel] = useState('Demo Treasury AI Bot');
+  const [isCreatingQuickAgent, setIsCreatingQuickAgent] = useState(false);
+  const [quickError, setQuickError] = useState<string | null>(null);
+  const [quickSuccess, setQuickSuccess] = useState<string | null>(null);
+
   const [copiedKeygen, setCopiedKeygen] = useState(false);
   const [agentLabel, setAgentLabel] = useState('');
   const [agentIdHex, setAgentIdHex] = useState('');
@@ -55,6 +76,69 @@ export function AgentsPqcPage() {
   const [rotatingAgentId, setRotatingAgentId] = useState<string | null>(null);
   const [rotateKeyId, setRotateKeyId] = useState('');
   const [rotatePubKey, setRotatePubKey] = useState('');
+
+  const handleQuickCreateAndRegister = async (e: FormEvent) => {
+    e.preventDefault();
+    setQuickError(null);
+    setQuickSuccess(null);
+
+    if (quickLabel.trim().length < 2) {
+      setQuickError('Give your AI bot a name (at least 2 characters).');
+      return;
+    }
+    if (!wallet.isConnected || !wallet.address) {
+      setQuickError(
+        'Connect your EVM wallet in the left sidebar first so you can sign the free ownership proof.',
+      );
+      return;
+    }
+
+    setIsCreatingQuickAgent(true);
+    try {
+      // 1. Real NIST FIPS 204 ML-DSA-65 key generation in browser memory
+      const generated = await generateBrowserMldsa65Agent(quickLabel.trim());
+
+      // 2. Gasless EIP-191 ownership proof via MetaMask
+      const timestamp = Math.floor(Date.now() / 1000);
+      const message = buildOwnerKeyAuthMessage({
+        action: 'REGISTER_AGENT_KEY',
+        owner: wallet.address,
+        agentId: generated.agentId,
+        keyId: generated.keyId,
+        publicKeyFingerprint: generated.publicKeyFingerprint,
+        timestamp,
+      });
+      const ownerSignature = await wallet.signMessageAsync({ message });
+
+      // 3. Register real 1,952-byte public key with live pqc-service
+      const res = await registerMutation.mutateAsync({
+        agentId: generated.agentId,
+        label: generated.label,
+        owner: wallet.address,
+        keyId: generated.keyId,
+        publicKey: generated.publicKeyHex,
+        timestamp,
+        ownerSignature,
+      });
+
+      if (res.status === 'ready') {
+        saveSessionTestAgent({ ...generated, registeredOwner: wallet.address });
+        setQuickSuccess(
+          `Created "${generated.label}" with a real 1,952-byte ML-DSA-65 keypair in ${generated.keygenMs}ms and registered it live! Head to 05 · Payments to test signing & attack blocking.`,
+        );
+      } else if (res.status === 'unconfigured') {
+        setQuickError(res.reason);
+      } else {
+        setQuickError(res.message);
+      }
+    } catch (err) {
+      setQuickError(
+        err instanceof Error ? err.message : 'Quick agent creation or wallet signature failed.',
+      );
+    } finally {
+      setIsCreatingQuickAgent(false);
+    }
+  };
 
   const handleRegister = async (e: FormEvent) => {
     e.preventDefault();
@@ -240,10 +324,125 @@ export function AgentsPqcPage() {
         index="03"
         eyebrow="Post-Quantum Cryptographic Identity"
         title="Agents & ML-DSA-65 Keys"
-        description="Manage autonomous agent identities, inspect registered NIST FIPS 204 ML-DSA-65 public-key fingerprints, track key rotation history, and revoke compromised keys via owner wallet signatures."
+        description="Issue a real quantum-resistant ID badge (ML-DSA-65) to your AI bot in 1 click, or register an externally generated CLI keypair for production custody."
         actions={<ZoneBadge tone="pqc">Algorithm: ML-DSA-65 · FIPS 204</ZoneBadge>}
       />
 
+      {/* Quick 1-Click Real ML-DSA-65 Test Agent Creator */}
+      <LedgerCard className="p-6 space-y-4 border-[#2E4A00]/35">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="space-y-1 max-w-2xl">
+            <div className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#2E4A00] font-semibold flex items-center gap-1.5">
+              <Sparkles className="w-3.5 h-3.5" />
+              Easy Mode · Real ML-DSA-65 Test Agent (No Terminal Needed)
+            </div>
+            <h2 className="font-display text-lg font-bold text-[#141412]">
+              Create &amp; Register a Real AI Agent in 1 Click
+            </h2>
+            <p className="text-xs text-[#5F5E56] leading-relaxed">
+              Generates a <strong>100% real NIST FIPS 204 ML-DSA-65 keypair</strong> (1,952-byte
+              public key) inside browser memory for testnet demos and registers it with your live
+              PQC Verifier using one free MetaMask signature. Private keys are never saved to disk
+              and disappear when you refresh.
+            </p>
+          </div>
+          {sessionAgents.length > 0 ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <Link
+                to="/payments"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#0D0E0D] text-[#B8F229] font-mono text-[11px] uppercase tracking-wider hover:bg-[#1a1c19]"
+              >
+                Test Payments &amp; Hacks
+                <ArrowRight className="w-3.5 h-3.5" />
+              </Link>
+              <button
+                type="button"
+                onClick={clearSessionTestAgents}
+                className="inline-flex items-center gap-1 px-2.5 py-2 border border-[#141412]/25 text-[#5F5E56] hover:text-[#C81E3A] hover:border-[#C81E3A] font-mono text-[10px] uppercase cursor-pointer"
+                title="Wipe ephemeral test agent keys from browser memory"
+              >
+                <Trash2 className="w-3 h-3" />
+                Clear Session ({sessionAgents.length})
+              </button>
+            </div>
+          ) : null}
+        </div>
+
+        <form
+          onSubmit={handleQuickCreateAndRegister}
+          className="flex flex-col sm:flex-row items-stretch sm:items-end gap-3"
+          noValidate
+        >
+          <div className="flex-1">
+            <label
+              htmlFor="quick-agent-name"
+              className="block font-mono text-[10px] uppercase tracking-wider text-[#5F5E56] mb-1"
+            >
+              AI Bot Display Name
+            </label>
+            <input
+              id="quick-agent-name"
+              type="text"
+              value={quickLabel}
+              onChange={(e) => setQuickLabel(e.target.value)}
+              placeholder="e.g. Demo Treasury AI Bot"
+              className="w-full px-3 py-2.5 border border-[#141412]/25 bg-[#F7F5F0] focus:bg-white text-sm focus:outline-none focus:border-[#2B59C3]"
+            />
+          </div>
+          <button
+            type="submit"
+            disabled={isCreatingQuickAgent || registerMutation.isPending || wallet.isSigningMessage}
+            className="px-5 py-2.5 bg-[#0D0E0D] text-[#B8F229] font-mono text-xs uppercase tracking-wider flex items-center justify-center gap-2 cursor-pointer hover:bg-[#1a1c19] disabled:opacity-50 shrink-0"
+          >
+            <Sparkles className="w-3.5 h-3.5" />
+            {isCreatingQuickAgent || wallet.isSigningMessage
+              ? 'Generating Key & Signing…'
+              : '1-Click Create & Register AI Agent'}
+          </button>
+        </form>
+
+        {quickError ? <ErrorAlert title="Quick Agent Creation Blocked" message={quickError} /> : null}
+
+        {quickSuccess ? (
+          <div
+            role="status"
+            className="p-3.5 border border-[#2E4A00]/40 bg-[#2E4A00]/10 text-xs text-[#141412] flex flex-wrap items-center justify-between gap-3"
+          >
+            <div className="flex items-center gap-2">
+              <CheckCircle2 className="w-4 h-4 text-[#2E4A00] shrink-0" />
+              <span>{quickSuccess}</span>
+            </div>
+            <Link
+              to="/payments"
+              className="inline-flex items-center gap-1 font-mono text-[11px] uppercase font-semibold text-[#2E4A00] underline shrink-0"
+            >
+              Open 05 · Payments Simulator
+              <ArrowRight className="w-3.5 h-3.5" />
+            </Link>
+          </div>
+        ) : null}
+
+        {sessionAgents.length > 0 ? (
+          <div className="pt-3 border-t border-[#141412]/10 flex flex-wrap items-center gap-2 font-mono text-[11px]">
+            <span className="text-[#5F5E56] uppercase text-[10px]">
+              Ready for 1-Click Signing in Payments:
+            </span>
+            {sessionAgents.map((sa) => (
+              <span
+                key={sa.agentId}
+                className="px-2.5 py-1 bg-[#0D0E0D] text-[#B8F229] rounded-[2px]"
+              >
+                {sa.label} ({truncateHex(sa.agentId, 6, 4)})
+              </span>
+            ))}
+          </div>
+        ) : null}
+      </LedgerCard>
+
+      <div className="space-y-3">
+        <div className="font-mono text-[11px] uppercase tracking-[0.12em] text-[#5F5E56]">
+          Advanced / Production CLI Mode (Zero Browser Private Keys)
+        </div>
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         <PqcDarkCard className="lg:col-span-7 p-6 space-y-5">
           <div className="flex items-start justify-between gap-4">
@@ -440,6 +639,7 @@ export function AgentsPqcPage() {
             </button>
           </form>
         </LedgerCard>
+      </div>
       </div>
 
       {/* Live Registered Agents Directory */}
