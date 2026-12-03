@@ -1,5 +1,6 @@
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { AppShell } from './components/layout/AppShell';
+import { useRouteMetaAndScroll } from './hooks/useDocumentMeta';
 import { LandingPage } from './pages/LandingPage';
 import { OverviewPage } from './pages/OverviewPage';
 import { VaultAndMandatesPage } from './pages/VaultAndMandatesPage';
@@ -27,6 +28,8 @@ function AppWorkspace() {
 }
 
 export function App() {
+  useRouteMetaAndScroll();
+
   return (
     <Routes>
       <Route path="/" element={<LandingPage />} />

@@ -5,51 +5,18 @@ export function QrygentMark({
   dark?: boolean;
   compact?: boolean;
 }) {
-  const strokePrimary = dark ? '#F4F3EE' : '#0E1012';
-  const fillAccent = dark ? '#D4F857' : '#0D3B2E';
-  const fillCore = dark ? '#0B0D0E' : '#D4F857';
-
   return (
     <span className="inline-flex items-center gap-2.5 select-none">
-      <svg
-        width="30"
-        height="30"
-        viewBox="0 0 32 32"
-        fill="none"
-        xmlns="http://www.w3.org/2000/svg"
-        aria-hidden="true"
-        className="shrink-0"
-      >
-        {/* Outer precision banknote octagon frame */}
-        <polygon
-          points="10,2 22,2 30,10 30,22 22,30 10,30 2,22 2,10"
-          stroke={strokePrimary}
-          strokeWidth="1.5"
-          fill="none"
-        />
-        {/* Inner rotated lattice square */}
-        <rect
-          x="7.5"
-          y="7.5"
-          width="17"
-          height="17"
-          rx="1.5"
-          stroke={strokePrimary}
-          strokeOpacity="0.4"
-          strokeWidth="1"
-          fill="none"
-        />
-        {/* Core vault seal */}
-        <circle cx="15.5" cy="15.5" r="5.5" fill={fillAccent} />
-        <circle cx="15.5" cy="15.5" r="2" fill={fillCore} />
-        {/* Signature Q diagonal tail / cryptographic key notch */}
-        <path
-          d="M19 19L25.5 25.5"
-          stroke={dark ? '#D4F857' : '#0D3B2E'}
-          strokeWidth="2.4"
-          strokeLinecap="square"
-        />
-      </svg>
+      <img
+        src="/qrygent-logo.png"
+        alt="Qrygent logo"
+        width={32}
+        height={32}
+        decoding="async"
+        className={`w-8 h-8 shrink-0 rounded-[4px] object-cover border ${
+          dark ? 'border-[#23292B]' : 'border-[#0D3B2E]/25'
+        }`}
+      />
 
       {!compact ? (
         <span className="flex flex-col leading-none">
@@ -72,4 +39,3 @@ export function QrygentMark({
     </span>
   );
 }
-

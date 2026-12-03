@@ -1,0 +1,22 @@
+{
+  "name": "Qrygent — Post-Quantum Payment Vault for AI Agents",
+  "short_name": "Qrygent",
+  "description": "Give AI agents a safe allowance, never your whole wallet. Programmable EVM payment vault pairing NIST FIPS 204 ML-DSA-65 agent identities with hard on-chain spending rules.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#F7F6F2",
+  "theme_color": "#0D3B2E",
+  "icons": [
+    {
+      "src": "/qrygent-logo.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}
