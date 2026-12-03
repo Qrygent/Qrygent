@@ -67,9 +67,18 @@ describe('Qrygent Live App (/app) honest integration states & security represent
     expect(screen.getByLabelText(/Interactive setup tutorial/i)).toBeInTheDocument();
     expect(screen.getByText(/Step 1 of 9 · Command Overview/i)).toBeInTheDocument();
 
-    // Advance to Step 2 -> auto-navigates to Vault Custody
-    await user.click(screen.getByRole('button', { name: /Next Step/i }));
+    // Skip to Step 2 -> auto-navigates to Vault Custody
+    await user.click(screen.getByRole('button', { name: /Skip Step/i }));
     expect(await screen.findByText(/Step 2 of 9 · Vault Custody/i)).toBeInTheDocument();
+
+    // Type a deposit amount -> guide detects real task completion, congratulates user, and explains what's next!
+    const vaultAmountInput = await screen.findByLabelText(/Deposit Amount/i);
+    await user.type(vaultAmountInput, '1');
+    expect(await screen.findByText(/Task Completed/i)).toBeInTheDocument();
+    expect(screen.getByText(/Vault liquidity verified!/i)).toBeInTheDocument();
+    expect(screen.getByText(/What you did:/i)).toBeInTheDocument();
+    expect(screen.getByText(/Up Next · Step 3: Agent ID Cards/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Continue to Step 3/i })).toBeInTheDocument();
 
     // Minimize into pill
     await user.click(screen.getByRole('button', { name: /Minimize setup guide/i }));
