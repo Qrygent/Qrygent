@@ -117,10 +117,10 @@ export function AppShell({ children }: { children: ReactNode }) {
   };
 
   const spineContent = (
-    <div className="flex flex-col justify-between h-full gap-6 p-5 bg-[#0B0D0E] text-[#F4F3EE] bg-pqc-grid">
-      <div className="space-y-6">
+    <div className="flex flex-col justify-between min-h-full gap-4 p-4 bg-[#0B0D0E] text-[#F4F3EE] bg-pqc-grid">
+      <div className="space-y-4">
         {/* Brand Header */}
-        <div className="flex items-start justify-between gap-2 pb-5 border-b border-[#23292B]">
+        <div className="flex items-start justify-between gap-2 pb-3.5 border-b border-[#23292B]">
           <Link to="/" onClick={() => setMobileNavOpen(false)} aria-label="Back to Qrygent home">
             <QrygentMark dark />
           </Link>
@@ -135,7 +135,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         </div>
 
         {/* Plain-Language Navigation Links with 1-Line Subtitles */}
-        <nav aria-label="Primary navigation" className="space-y-1.5">
+        <nav aria-label="Primary navigation" className="space-y-1">
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
             const active = isNavItemActive(item, location.pathname);
@@ -144,12 +144,12 @@ export function AppShell({ children }: { children: ReactNode }) {
                 key={item.to}
                 to={item.to}
                 onClick={() => setMobileNavOpen(false)}
-                className={`group flex items-start gap-2.5 px-3 py-2.5 transition-colors border-l-2 rounded-r-[2px] ${active
+                className={`group flex items-start gap-2.5 px-2.5 py-2 transition-colors border-l-2 rounded-r-[2px] ${active
                     ? 'bg-[#0D3B2E]/55 text-[#D4F857] border-[#D4F857]'
                     : 'text-[#C8CECC] border-transparent hover:text-[#F4F3EE] hover:bg-[#121617]'
                   }`}
               >
-                <Icon className="w-4 h-4 mt-0.5 shrink-0 opacity-90" aria-hidden="true" />
+                <Icon className="w-3.5 h-3.5 mt-0.5 shrink-0 opacity-90" aria-hidden="true" />
                 <span className="min-w-0 flex-1">
                   <span className="flex items-center justify-between gap-2">
                     <span className="text-xs font-semibold tracking-tight leading-tight">
@@ -158,7 +158,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                     <span className="font-mono text-[10px] opacity-55">{item.index}</span>
                   </span>
                   <span
-                    className={`block text-[10.5px] leading-snug mt-0.5 ${active ? 'text-[#D4F857]/80' : 'text-[#7F8885]'
+                    className={`block text-[10px] leading-snug mt-0.5 truncate ${active ? 'text-[#D4F857]/80' : 'text-[#7F8885]'
                       }`}
                   >
                     {item.subtitle}
@@ -170,14 +170,27 @@ export function AppShell({ children }: { children: ReactNode }) {
         </nav>
       </div>
 
-      {/* Cryptographic Telemetry Spine Footer */}
-      <div className="space-y-3 pt-5 border-t border-[#23292B]">
-        {/* Verifier Liveness Card */}
-        <div className="p-3 bg-[#121617] border border-[#23292B] rounded-[2px] space-y-2">
-          <div className="flex items-center justify-between">
-            <span className="font-mono text-[10px] uppercase tracking-wider text-[#98A09E] flex items-center gap-1.5">
-              <Cpu className="w-3 h-3 text-[#D4F857]" aria-hidden="true" />
-              PQC Verifier
+      {/* Compact Cryptographic Telemetry Spine Footer */}
+      <div className="space-y-2.5 pt-3.5 border-t border-[#23292B]">
+        {/* Verifier Liveness Strip */}
+        <div className="px-2.5 py-2 bg-[#121617] border border-[#23292B] rounded-[2px] flex items-center justify-between gap-2 font-mono text-[10px]">
+          <span className="flex items-center gap-1.5 min-w-0">
+            <Cpu className="w-3 h-3 text-[#D4F857] shrink-0" aria-hidden="true" />
+            <span
+              className={`w-1.5 h-1.5 rounded-full shrink-0 ${healthStatus === 'healthy'
+                  ? 'bg-[#D4F857]'
+                  : healthStatus === 'unconfigured'
+                    ? 'bg-[#B45309]'
+                    : healthStatus === 'checking'
+                      ? 'bg-[#38BDF8]'
+                      : 'bg-[#C92A2A]'
+                }`}
+            />
+            <span className="uppercase text-[#F4F3EE] truncate">PQC {healthStatus}</span>
+          </span>
+          <span className="flex items-center gap-1.5 shrink-0">
+            <span className="text-[#98A09E] tabular-nums">
+              {health?.latencyMs !== undefined ? `${health.latencyMs}ms` : 'ML-DSA'}
             </span>
             <button
               type="button"
@@ -190,39 +203,13 @@ export function AppShell({ children }: { children: ReactNode }) {
                 className={`w-3 h-3 ${healthQuery.isFetching ? 'animate-spin' : ''}`}
               />
             </button>
-          </div>
-
-          <div className="flex items-center justify-between font-mono text-[11px]">
-            <span className="flex items-center gap-1.5">
-              <span
-                className={`w-2 h-2 rounded-full ${healthStatus === 'healthy'
-                    ? 'bg-[#D4F857]'
-                    : healthStatus === 'unconfigured'
-                      ? 'bg-[#B45309]'
-                      : healthStatus === 'checking'
-                        ? 'bg-[#38BDF8]'
-                        : 'bg-[#C92A2A]'
-                  }`}
-              />
-              <span className="uppercase">{healthStatus}</span>
-            </span>
-            {health?.latencyMs !== undefined ? (
-              <span className="text-[#98A09E] tabular-nums">{health.latencyMs}ms</span>
-            ) : (
-              <span className="text-[#98A09E]">ML-DSA-65</span>
-            )}
-          </div>
-          <div className="font-mono text-[10px] text-[#7F8885] truncate">
-            {envConfig.pqcServiceBaseUrl === ''
-              ? 'Same-origin (/v1)'
-              : envConfig.pqcServiceBaseUrl ?? 'VITE_PQC_SERVICE_BASE_URL unset'}
-          </div>
+          </span>
         </div>
 
         {/* Wallet Connection Module */}
         <div
           data-tour="wallet-connect"
-          className="p-3 bg-[#121617] border border-[#23292B] rounded-[2px] space-y-2.5"
+          className="p-2.5 bg-[#121617] border border-[#23292B] rounded-[2px] space-y-2"
         >
           <div className="flex items-center justify-between font-mono text-[10px] uppercase tracking-wider text-[#98A09E]">
             <span className="flex items-center gap-1.5">
@@ -319,12 +306,6 @@ export function AppShell({ children }: { children: ReactNode }) {
             </p>
           ) : null}
         </div>
-
-        {/* Hybrid Trust Boundary Caption */}
-        <p className="text-[10px] leading-relaxed text-[#7F8885]">
-          <strong className="text-[#C8CECC]">Trust Boundary:</strong> Off-chain ML-DSA-65
-          verification · ECDSA EIP-712 attestation · Independent on-chain mandate enforcement.
-        </p>
       </div>
     </div>
   );
@@ -332,14 +313,14 @@ export function AppShell({ children }: { children: ReactNode }) {
   return (
     <div className="min-h-screen flex bg-[#F7F6F2] text-[#0E1012]">
       {/* Desktop Permanent Obsidian Instrument Spine */}
-      <aside className="hidden lg:block w-[288px] shrink-0 sticky top-0 h-screen overflow-y-auto border-r border-[#23292B]">
+      <aside className="hidden lg:block w-[276px] shrink-0 sticky top-0 h-screen overflow-y-auto bg-[#0B0D0E] text-[#F4F3EE] bg-pqc-grid border-r border-[#23292B]">
         {spineContent}
       </aside>
 
       {/* Mobile Drawer Overlay */}
       {mobileNavOpen ? (
         <div className="fixed inset-0 z-50 lg:hidden flex">
-          <div className="w-[292px] max-w-[85vw] h-full overflow-y-auto shadow-2xl">
+          <div className="w-[284px] max-w-[85vw] h-full overflow-y-auto bg-[#0B0D0E] text-[#F4F3EE] bg-pqc-grid shadow-2xl">
             {spineContent}
           </div>
           <button
