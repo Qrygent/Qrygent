@@ -284,7 +284,10 @@ function readDomSignals(): LiveProgressSnapshot['domSignals'] {
   };
 }
 
-function computePopoverStyle(rect: TargetRect | null): {
+function computePopoverStyle(
+  rect: TargetRect | null,
+  measuredCardSize: { width: number; height: number },
+): {
   top?: number;
   left?: number;
   bottom?: number;
@@ -294,42 +297,52 @@ function computePopoverStyle(rect: TargetRect | null): {
     return { bottom: 16, right: 16 };
   }
 
-  const cardW = 368;
-  const cardH = 340;
-  const gap = 16;
-  const margin = 16;
   const vw = window.innerWidth;
   const vh = window.innerHeight;
+  const margin = 16;
+  const gap = 16;
+  const cardW = Math.min(measuredCardSize.width || 368, vw - margin * 2);
+  const cardH = Math.min(measuredCardSize.height || 420, vh - margin * 2);
 
+  const clampTop = (desiredTop: number) =>
+    Math.max(margin, Math.min(vh - cardH - margin, desiredTop));
+  const clampLeft = (desiredLeft: number) =>
+    Math.max(margin, Math.min(vw - cardW - margin, desiredLeft));
+
+  // Prefer placing to the right of the highlighted target (aligned nicely and clamped inside viewport)
   if (rect.left + rect.width + gap + cardW + margin <= vw) {
     return {
-      left: rect.left + rect.width + gap,
-      top: Math.max(margin, Math.min(vh - cardH - margin, rect.top)),
+      left: clampLeft(rect.left + rect.width + gap),
+      top: clampTop(rect.top),
     };
   }
 
+  // Otherwise place to the left of the highlighted target
   if (rect.left - gap - cardW >= margin) {
     return {
-      left: rect.left - gap - cardW,
-      top: Math.max(margin, Math.min(vh - cardH - margin, rect.top)),
+      left: clampLeft(rect.left - gap - cardW),
+      top: clampTop(rect.top),
     };
   }
 
+  // Otherwise place below the highlighted target if it fits fully
   if (rect.top + rect.height + gap + cardH + margin <= vh) {
     return {
-      left: Math.max(margin, Math.min(vw - cardW - margin, rect.left)),
-      top: rect.top + rect.height + gap,
+      left: clampLeft(rect.left),
+      top: clampTop(rect.top + rect.height + gap),
     };
   }
 
+  // Otherwise place above the highlighted target if it fits fully
   if (rect.top - gap - cardH >= margin) {
     return {
-      left: Math.max(margin, Math.min(vw - cardW - margin, rect.left)),
-      top: rect.top - gap - cardH,
+      left: clampLeft(rect.left),
+      top: clampTop(rect.top - gap - cardH),
     };
   }
 
-  return { bottom: 16, right: 16 };
+  // Final guaranteed-in-bounds fallback: dock cleanly at bottom-right
+  return { bottom: margin, right: margin };
 }
 
 export function GuidedSetupCompanion({
@@ -365,6 +378,11 @@ export function GuidedSetupCompanion({
     return 0;
   });
   const [targetRect, setTargetRect] = useState<TargetRect | null>(null);
+  const [cardSize, setCardSize] = useState<{ width: number; height: number }>({
+    width: 368,
+    height: 420,
+  });
+  const cardRef = useRef<HTMLDivElement | null>(null);
   const [domSignals, setDomSignals] = useState<LiveProgressSnapshot['domSignals']>(() =>
     readDomSignals(),
   );
@@ -534,10 +552,33 @@ export function GuidedSetupCompanion({
     }
   };
 
+  // Re-measure actual rendered card height whenever step or completion state changes
+  useEffect(() => {
+    if (dismissed || minimized || !cardRef.current) return;
+    const measureCard = () => {
+      const el = cardRef.current;
+      if (!el) return;
+      const r = el.getBoundingClientRect();
+      if (r.width > 0 && r.height > 0) {
+        setCardSize((prev) =>
+          Math.abs(prev.width - r.width) < 2 && Math.abs(prev.height - r.height) < 2
+            ? prev
+            : { width: Math.ceil(r.width), height: Math.ceil(r.height) },
+        );
+      }
+    };
+    const raf = window.requestAnimationFrame(measureCard);
+    window.addEventListener('resize', measureCard);
+    return () => {
+      window.cancelAnimationFrame(raf);
+      window.removeEventListener('resize', measureCard);
+    };
+  }, [dismissed, minimized, stepIndex, stepDone]);
+
   if (dismissed) return null;
 
   const progressPct = Math.round(((stepIndex + 1) / SPOTLIGHT_STEPS.length) * 100);
-  const popoverPosition = computePopoverStyle(targetRect);
+  const popoverPosition = computePopoverStyle(targetRect, cardSize);
   const nextStepObj = !isLast ? SPOTLIGHT_STEPS[stepIndex + 1] : null;
 
   return (
@@ -592,15 +633,16 @@ export function GuidedSetupCompanion({
             </motion.button>
           ) : (
             <motion.div
+              ref={cardRef}
               key="expanded-step-card"
               initial={{ opacity: 0, y: 8 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: 6 }}
               transition={{ duration: 0.18 }}
-              className="w-[368px] max-w-full bg-[#FFFFFF] border border-[#0E1012]/25 shadow-[0_24px_60px_-16px_rgba(11,13,14,0.45)] rounded-[2px] overflow-hidden"
+              className="w-[368px] max-w-full max-h-[calc(100vh-2rem)] flex flex-col bg-[#FFFFFF] border border-[#0E1012]/25 shadow-[0_24px_60px_-16px_rgba(11,13,14,0.45)] rounded-[2px] overflow-hidden"
             >
               {/* Obsidian Header */}
-              <div className="bg-[#0B0D0E] text-[#F4F3EE] px-4 py-3 space-y-2 border-b border-[#23292B]">
+              <div className="shrink-0 bg-[#0B0D0E] text-[#F4F3EE] px-4 py-3 space-y-2 border-b border-[#23292B]">
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.14em] text-[#D4F857] font-semibold">
                     {stepDone ? (
@@ -643,7 +685,7 @@ export function GuidedSetupCompanion({
               </div>
 
               {/* Body: Switches Dynamically Between Active Coaching & Congratulatory Recap */}
-              <div className="p-4 space-y-3">
+              <div className="p-4 space-y-3 overflow-y-auto min-h-0 flex-1">
                 {stepDone ? (
                   <>
                     <div className="p-3 bg-[#0D3B2E] text-[#F4F3EE] rounded-[2px] space-y-1.5">
@@ -724,7 +766,7 @@ export function GuidedSetupCompanion({
               </div>
 
               {/* Navigation Footer — Honest Guide Controls */}
-              <div className="px-4 py-3 bg-[#F7F6F2] border-t border-[#E2DFD7] flex items-center justify-between gap-2">
+              <div className="shrink-0 px-4 py-3 bg-[#F7F6F2] border-t border-[#E2DFD7] flex items-center justify-between gap-2">
                 <div className="flex items-center gap-1.5">
                   <button
                     type="button"
