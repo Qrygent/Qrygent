@@ -21,7 +21,7 @@ import { envConfig } from '../../config/env';
 import { formatBaseUnits, truncateHex } from '../../domain/units';
 import { useVaultSummary, useVerifierHealth, useWalletNetwork } from '../../hooks/useQrygentData';
 import { QrygentMark } from '../brand/QrygentMark';
-import { GuidedIntroModal } from '../onboarding/GuidedIntroModal';
+import { GuidedSetupCompanion } from '../onboarding/GuidedSetupCompanion';
 import { TestnetAssetBadge } from '../primitives/AtelierPrimitives';
 
 interface NavItem {
@@ -93,7 +93,7 @@ function isNavItemActive(item: NavItem, pathname: string): boolean {
 
 export function AppShell({ children }: { children: ReactNode }) {
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
-  const [tourOpen, setTourOpen] = useState(false);
+  const [guideOpenTick, setGuideOpenTick] = useState(0);
   const location = useLocation();
   const wallet = useWalletNetwork();
   const healthQuery = useVerifierHealth();
@@ -379,11 +379,11 @@ export function AppShell({ children }: { children: ReactNode }) {
           <div className="flex flex-wrap items-center gap-2.5">
             <button
               type="button"
-              onClick={() => setTourOpen(true)}
+              onClick={() => setGuideOpenTick((n) => n + 1)}
               className="inline-flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-wider px-2.5 py-1 border border-[#E2DFD7] bg-[#FFFFFF] text-[#0D3B2E] hover:border-[#0D3B2E] transition-colors cursor-pointer rounded-[2px]"
             >
               <BookOpen className="w-3 h-3" />
-              Quick Guide
+              Setup Guide
             </button>
             <TestnetAssetBadge />
             {!envConfig.capabilities.hasChainConfig ? (
@@ -433,7 +433,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         </main>
       </div>
 
-      <GuidedIntroModal open={tourOpen} onClose={() => setTourOpen(false)} />
+      <GuidedSetupCompanion forceOpenTick={guideOpenTick} />
     </div>
   );
 }

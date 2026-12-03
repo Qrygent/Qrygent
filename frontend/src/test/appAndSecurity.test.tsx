@@ -59,6 +59,29 @@ describe('Qrygent Live App (/app) honest integration states & security represent
     expect(screen.getByText(/7-Stage Hybrid Authorization Architecture/i)).toBeInTheDocument();
   });
 
+  it('shows a non-blocking floating setup guide that can minimize, exit, and reopen anytime', async () => {
+    const user = userEvent.setup();
+    window.localStorage.clear();
+    renderAtRoute('/app');
+
+    expect(screen.getByLabelText(/Interactive setup tutorial/i)).toBeInTheDocument();
+    expect(screen.getByText(/Guided Setup · 0\/4 Done/i)).toBeInTheDocument();
+
+    // Minimize into pill
+    await user.click(screen.getByRole('button', { name: /Minimize setup guide/i }));
+    const pillButton = await screen.findByRole('button', { name: /Setup Guide 0\/4/i });
+
+    // Re-expand and exit
+    await user.click(pillButton);
+    const exitButton = await screen.findByRole('button', { name: /Exit setup guide/i });
+    await user.click(exitButton);
+    expect(screen.queryByLabelText(/Interactive setup tutorial/i)).not.toBeInTheDocument();
+
+    // Reopen from top bar button
+    await user.click(screen.getByRole('button', { name: /^Setup Guide$/i }));
+    expect(await screen.findByLabelText(/Interactive setup tutorial/i)).toBeInTheDocument();
+  });
+
   it('separates PQC Verifier rejections from Smart Contract enforcement on /app/security', async () => {
     renderAtRoute('/app/security');
 
