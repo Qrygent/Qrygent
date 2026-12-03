@@ -89,3 +89,4 @@ describe('UpstashRedisRegistryStore REST adapter', () => {
     expect(events.some((e) => e.code === 'KEY_REGISTERED')).toBe(true);
   });
 });
+

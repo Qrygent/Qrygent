@@ -256,3 +256,4 @@ export class UpstashRedisRegistryStore implements IRegistryStore {
     return items.map((item) => JSON.parse(item) as SecurityAuditEvent);
   }
 }
+

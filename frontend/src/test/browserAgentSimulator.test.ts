@@ -90,3 +90,4 @@ describe('Browser ML-DSA-65 Test Agent Simulator (Real NIST FIPS 204 Parity)', (
     ).toBe(false);
   });
 });
+
