@@ -366,7 +366,7 @@ export function VaultPage() {
           </div>
 
           <form onSubmit={handleSubmit} className="space-y-4" noValidate>
-            <div className="space-y-1.5">
+            <div data-tour="vault-amount" className="space-y-1.5">
               <label
                 htmlFor="vault-amount"
                 className="block font-mono text-[10px] uppercase tracking-wider text-[#5F5E56]"

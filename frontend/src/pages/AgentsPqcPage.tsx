@@ -373,7 +373,7 @@ export function AgentsPqcPage() {
           className="flex flex-col sm:flex-row items-stretch sm:items-end gap-3"
           noValidate
         >
-          <div className="flex-1">
+          <div data-tour="agent-quick-name" className="flex-1">
             <label
               htmlFor="quick-agent-name"
               className="block font-mono text-[10px] uppercase tracking-wider text-[#5F5E56] mb-1"
@@ -391,6 +391,7 @@ export function AgentsPqcPage() {
           </div>
           <button
             type="submit"
+            data-tour="agent-quick-submit"
             disabled={isCreatingQuickAgent || registerMutation.isPending || wallet.isSigningMessage}
             className="px-5 py-2.5 bg-[#0D0E0D] text-[#B8F229] font-mono text-xs uppercase tracking-wider flex items-center justify-center gap-2 cursor-pointer hover:bg-[#1a1c19] disabled:opacity-50 shrink-0"
           >

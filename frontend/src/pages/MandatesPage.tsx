@@ -341,7 +341,7 @@ export function MandatesPage() {
           </div>
 
           <form onSubmit={handleValidateOrCreate} className="space-y-4" noValidate>
-            <div className="space-y-1.5">
+            <div data-tour="mandate-agent" className="space-y-1.5">
               <label
                 htmlFor="mandate-agent-id"
                 className="block font-mono text-[10px] uppercase tracking-wider text-[#5F5E56]"
@@ -393,7 +393,7 @@ export function MandatesPage() {
             </div>
 
             {/* Approved Recipient Allowlist */}
-            <div className="space-y-2">
+            <div data-tour="mandate-recipient" className="space-y-2">
               <label
                 htmlFor="mandate-recipient"
                 className="block font-mono text-[10px] uppercase tracking-wider text-[#5F5E56]"
@@ -445,6 +445,7 @@ export function MandatesPage() {
             </div>
 
             {/* Spending Caps */}
+            <div data-tour="mandate-limits" className="space-y-4">
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div>
                 <label
@@ -514,6 +515,7 @@ export function MandatesPage() {
                 className="w-full px-3 py-2 border border-[#141412]/25 bg-white font-mono text-xs focus:outline-none focus:border-[#2B59C3]"
               />
             </div>
+            </div>
 
             {errors.length > 0 ? (
               <ErrorAlert
@@ -582,6 +584,7 @@ export function MandatesPage() {
 
             <button
               type="submit"
+              data-tour="mandate-submit"
               disabled={isSubmitting || (canExecuteOnChain && isNotVaultOwner)}
               className="w-full py-2.5 px-4 bg-[#0D0E0D] text-[#B8F229] font-mono text-xs uppercase tracking-wider flex items-center justify-center gap-2 cursor-pointer hover:bg-[#1a1c19] disabled:opacity-50 disabled:cursor-not-allowed"
             >

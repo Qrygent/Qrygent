@@ -602,6 +602,7 @@ export function PaymentsPage() {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         <div className="lg:col-span-7 space-y-5">
           {pageMode === 'easy' ? (
+            <div data-tour="payments-simulator">
             <LedgerCard className="p-6 space-y-5">
               <div className="space-y-1 pb-3 border-b border-[#E2DFD7]">
                 <div className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#0D3B2E] font-semibold">
@@ -868,6 +869,7 @@ export function PaymentsPage() {
                 />
               ) : null}
             </LedgerCard>
+            </div>
           ) : (
             <>
               {/* Advanced Mode: Agent CLI Signer Helper */}

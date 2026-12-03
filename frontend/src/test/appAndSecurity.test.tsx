@@ -59,17 +59,21 @@ describe('Qrygent Live App (/app) honest integration states & security represent
     expect(screen.getByText(/7-Stage Hybrid Authorization Architecture/i)).toBeInTheDocument();
   });
 
-  it('shows a non-blocking floating setup guide that can minimize, exit, and reopen anytime', async () => {
+  it('shows a non-blocking spotlight setup guide that follows across pages, minimizes, exits, and reopens anytime', async () => {
     const user = userEvent.setup();
     window.localStorage.clear();
     renderAtRoute('/app');
 
     expect(screen.getByLabelText(/Interactive setup tutorial/i)).toBeInTheDocument();
-    expect(screen.getByText(/Guided Setup · 0\/4 Done/i)).toBeInTheDocument();
+    expect(screen.getByText(/Step 1 of 9 · Command Overview/i)).toBeInTheDocument();
+
+    // Advance to Step 2 -> auto-navigates to Vault Custody
+    await user.click(screen.getByRole('button', { name: /Next Step/i }));
+    expect(await screen.findByText(/Step 2 of 9 · Vault Custody/i)).toBeInTheDocument();
 
     // Minimize into pill
     await user.click(screen.getByRole('button', { name: /Minimize setup guide/i }));
-    const pillButton = await screen.findByRole('button', { name: /Setup Guide 0\/4/i });
+    const pillButton = await screen.findByRole('button', { name: /Setup Guide 2\/9/i });
 
     // Re-expand and exit
     await user.click(pillButton);

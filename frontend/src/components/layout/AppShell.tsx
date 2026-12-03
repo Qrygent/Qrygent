@@ -220,7 +220,10 @@ export function AppShell({ children }: { children: ReactNode }) {
         </div>
 
         {/* Wallet Connection Module */}
-        <div className="p-3 bg-[#121617] border border-[#23292B] rounded-[2px] space-y-2.5">
+        <div
+          data-tour="wallet-connect"
+          className="p-3 bg-[#121617] border border-[#23292B] rounded-[2px] space-y-2.5"
+        >
           <div className="flex items-center justify-between font-mono text-[10px] uppercase tracking-wider text-[#98A09E]">
             <span className="flex items-center gap-1.5">
               <Wallet className="w-3 h-3" aria-hidden="true" />
