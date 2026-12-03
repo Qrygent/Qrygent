@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { isAddress, keccak256, toHex, type Address, type Hex } from 'viem';
+import { getAddress, isAddress, keccak256, toHex, type Address, type Hex } from 'viem';
 import { usePublicClient, useWriteContract } from 'wagmi';
 import { Ban, CheckCircle2, ExternalLink, Lock, Plus, RefreshCw, Trash2 } from 'lucide-react';
 import { buildExplorerTxUrl } from '../config/chain';
@@ -111,6 +111,7 @@ export function MandatesPage() {
   const [mandateIdInput, setMandateIdInput] = useState('');
   const [agentId, setAgentId] = useState('');
   const [recipientInput, setRecipientInput] = useState('');
+  const [recipientError, setRecipientError] = useState<string | null>(null);
   const [recipients, setRecipients] = useState<Address[]>([]);
   const [maxPerTx, setMaxPerTx] = useState('');
   const [aggregateBudget, setAggregateBudget] = useState('');
@@ -128,16 +129,24 @@ export function MandatesPage() {
 
   const handleAddRecipient = () => {
     const trimmed = recipientInput.trim();
-    if (!isAddress(trimmed)) {
-      setErrors(['Recipient must be a valid 0x-prefixed EVM address.']);
+    if (!trimmed) {
+      setRecipientError('Paste a full 42-character 0x wallet address first, then click Add.');
       return;
     }
-    if (recipients.some((r) => r.toLowerCase() === trimmed.toLowerCase())) {
-      setErrors(['Recipient address is already in the allowlist.']);
+    if (!isAddress(trimmed, { strict: false })) {
+      setRecipientError(
+        'Invalid EVM address. It must start with 0x followed by 40 hex characters (not a truncated address like 0x1234…5678).',
+      );
       return;
     }
+    const checksummed = getAddress(trimmed.toLowerCase());
+    if (recipients.some((r) => r.toLowerCase() === checksummed.toLowerCase())) {
+      setRecipientError('This recipient address is already in the allowlist.');
+      return;
+    }
+    setRecipientError(null);
     setErrors([]);
-    setRecipients((prev) => [...prev, trimmed as Address]);
+    setRecipients((prev) => [...prev, checksummed]);
     setRecipientInput('');
   };
 
@@ -394,30 +403,58 @@ export function MandatesPage() {
 
             {/* Approved Recipient Allowlist */}
             <div data-tour="mandate-recipient" className="space-y-2">
-              <label
-                htmlFor="mandate-recipient"
-                className="block font-mono text-[10px] uppercase tracking-wider text-[#5F5E56]"
-              >
-                Approved Recipients Allowlist
-              </label>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <label
+                  htmlFor="mandate-recipient"
+                  className="block font-mono text-[10px] uppercase tracking-wider text-[#56595C]"
+                >
+                  Approved Recipients Allowlist
+                </label>
+                {wallet.address ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setRecipientInput(wallet.address!);
+                      setRecipientError(null);
+                    }}
+                    className="font-mono text-[10px] text-[#0D3B2E] hover:underline cursor-pointer"
+                  >
+                    Use my connected wallet ({truncateHex(wallet.address, 6, 4)})
+                  </button>
+                ) : null}
+              </div>
               <div className="flex gap-2">
                 <input
                   id="mandate-recipient"
                   type="text"
                   value={recipientInput}
-                  onChange={(e) => setRecipientInput(e.target.value)}
-                  placeholder="0xRecipientAddress..."
-                  className="flex-1 px-3 py-2 border border-[#141412]/25 bg-white font-mono text-xs focus:outline-none focus:border-[#2B59C3]"
+                  onChange={(e) => {
+                    setRecipientInput(e.target.value);
+                    if (recipientError) setRecipientError(null);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      handleAddRecipient();
+                    }
+                  }}
+                  placeholder="0xRecipientAddress... (42 chars)"
+                  className="flex-1 px-3 py-2 border border-[#141412]/25 bg-white font-mono text-xs focus:outline-none focus:border-[#0D3B2E]"
                 />
                 <button
                   type="button"
                   onClick={handleAddRecipient}
-                  className="px-3 py-2 border border-[#141412] bg-[#F7F5F0] font-mono text-xs uppercase tracking-wider inline-flex items-center gap-1 cursor-pointer hover:bg-[#ECEAE3]"
+                  className="px-3 py-2 border border-[#0D3B2E] bg-[#0D3B2E] text-[#D4F857] hover:bg-[#0A2E24] font-mono text-xs font-semibold uppercase tracking-wider inline-flex items-center gap-1 cursor-pointer rounded-[2px]"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   Add
                 </button>
               </div>
+              {recipientError ? (
+                <p role="alert" className="text-[11px] font-medium text-[#C92A2A] leading-snug">
+                  {recipientError}
+                </p>
+              ) : null}
               {recipients.length > 0 ? (
                 <ul className="space-y-1.5">
                   {recipients.map((addr) => (
