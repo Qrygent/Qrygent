@@ -60,7 +60,7 @@ export function AgentsPqcPage() {
     getSessionTestAgents,
   );
 
-  const [quickLabel, setQuickLabel] = useState('Demo Treasury AI Bot');
+  const [quickLabel, setQuickLabel] = useState('Treasury Settlement Agent');
   const [isCreatingQuickAgent, setIsCreatingQuickAgent] = useState(false);
   const [quickError, setQuickError] = useState<string | null>(null);
   const [quickSuccess, setQuickSuccess] = useState<string | null>(null);
@@ -332,27 +332,27 @@ export function AgentsPqcPage() {
       <LedgerCard className="p-6 space-y-4 border-[#2E4A00]/35">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="space-y-1 max-w-2xl">
-            <div className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#2E4A00] font-semibold flex items-center gap-1.5">
+            <div className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#0D3B2E] font-semibold flex items-center gap-1.5">
               <Sparkles className="w-3.5 h-3.5" />
-              Easy Mode · Real ML-DSA-65 Test Agent (No Terminal Needed)
+              Instant Setup · Browser ML-DSA-65 Session Key
             </div>
-            <h2 className="font-display text-lg font-bold text-[#141412]">
-              Create &amp; Register a Real AI Agent in 1 Click
+            <h2 className="font-display text-lg font-bold text-[#0E1012]">
+              Create &amp; Register an AI Agent in One Click
             </h2>
-            <p className="text-xs text-[#5F5E56] leading-relaxed">
-              Generates a <strong>100% real NIST FIPS 204 ML-DSA-65 keypair</strong> (1,952-byte
-              public key) inside browser memory for testnet demos and registers it with your live
-              PQC Verifier using one free MetaMask signature. Private keys are never saved to disk
-              and disappear when you refresh.
+            <p className="text-xs text-[#56595C] leading-relaxed">
+              Generates a <strong>real NIST FIPS 204 ML-DSA-65 keypair</strong> (1,952-byte public
+              key) inside ephemeral browser memory and registers it with your verification service
+              using one free MetaMask signature. Session keys are never written to disk and clear
+              automatically on refresh.
             </p>
           </div>
           {sessionAgents.length > 0 ? (
             <div className="flex flex-wrap items-center gap-2">
               <Link
-                to="/payments"
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#0D0E0D] text-[#B8F229] font-mono text-[11px] uppercase tracking-wider hover:bg-[#1a1c19]"
+                to="/app/payments"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#0D3B2E] text-[#D4F857] font-mono text-[11px] font-semibold uppercase tracking-wider hover:bg-[#0A2E24] rounded-[2px]"
               >
-                Test Payments &amp; Hacks
+                Open Payment Inspector
                 <ArrowRight className="w-3.5 h-3.5" />
               </Link>
               <button
@@ -385,7 +385,7 @@ export function AgentsPqcPage() {
               type="text"
               value={quickLabel}
               onChange={(e) => setQuickLabel(e.target.value)}
-              placeholder="e.g. Demo Treasury AI Bot"
+              placeholder="e.g. Treasury Settlement Agent"
               className="w-full px-3 py-2.5 border border-[#141412]/25 bg-[#F7F5F0] focus:bg-white text-sm focus:outline-none focus:border-[#2B59C3]"
             />
           </div>
@@ -413,10 +413,10 @@ export function AgentsPqcPage() {
               <span>{quickSuccess}</span>
             </div>
             <Link
-              to="/payments"
-              className="inline-flex items-center gap-1 font-mono text-[11px] uppercase font-semibold text-[#2E4A00] underline shrink-0"
+              to="/app/payments"
+              className="inline-flex items-center gap-1 font-mono text-[11px] uppercase font-semibold text-[#0D3B2E] underline shrink-0"
             >
-              Open 05 · Payments Simulator
+              Open Payment Inspector
               <ArrowRight className="w-3.5 h-3.5" />
             </Link>
           </div>
@@ -440,206 +440,206 @@ export function AgentsPqcPage() {
       </LedgerCard>
 
       <div className="space-y-3">
-        <div className="font-mono text-[11px] uppercase tracking-[0.12em] text-[#5F5E56]">
-          Advanced / Production CLI Mode (Zero Browser Private Keys)
+        <div className="font-mono text-[11px] uppercase tracking-[0.12em] text-[#56595C]">
+          External Key Custody · CLI &amp; Manual Public-Key Registration
         </div>
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        <PqcDarkCard className="lg:col-span-7 p-6 space-y-5">
-          <div className="flex items-start justify-between gap-4">
-            <div className="space-y-1">
-              <div className="font-mono text-[10px] uppercase tracking-widest text-[#B8F229]">
-                NIST FIPS 204 Parameter Reference
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+          <PqcDarkCard className="lg:col-span-7 p-6 space-y-5">
+            <div className="flex items-start justify-between gap-4">
+              <div className="space-y-1">
+                <div className="font-mono text-[10px] uppercase tracking-widest text-[#B8F229]">
+                  NIST FIPS 204 Parameter Reference
+                </div>
+                <h2 className="font-display text-xl font-bold text-[#F4F1EA]">
+                  ML-DSA-65 (Module-Lattice Digital Signature)
+                </h2>
+                <p className="text-xs text-[#9C9A91] leading-relaxed">
+                  Authenticates canonical payment instructions off-chain before the verifier issues a
+                  short-lived ECDSA EIP-712 attestation for the EVM vault contract.
+                </p>
               </div>
-              <h2 className="font-display text-xl font-bold text-[#F4F1EA]">
-                ML-DSA-65 (Module-Lattice Digital Signature)
+              <LatticeKeyVisual
+                fingerprint={publicKeyInput.trim().length >= 16 ? publicKeyInput.trim() : null}
+                size={64}
+                dark
+              />
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-3 border-t border-[#262924] font-mono">
+              <div>
+                <div className="text-[10px] uppercase text-[#9C9A91]">Security Level</div>
+                <div className="text-sm text-[#F4F1EA] mt-1">NIST Level 3</div>
+              </div>
+              <div>
+                <div className="text-[10px] uppercase text-[#9C9A91]">Public Key Spec</div>
+                <div className="text-sm text-[#F4F1EA] mt-1">1,952 bytes</div>
+              </div>
+              <div>
+                <div className="text-[10px] uppercase text-[#9C9A91]">Signature Spec</div>
+                <div className="text-sm text-[#F4F1EA] mt-1">3,309 bytes</div>
+              </div>
+              <div>
+                <div className="text-[10px] uppercase text-[#9C9A91]">Key Custody</div>
+                <div className="text-sm text-[#B8F229] mt-1">Local Agent Only</div>
+              </div>
+            </div>
+
+            <div className="p-3.5 bg-[#151714] border border-[#262924] space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="font-mono text-[10px] uppercase tracking-wider text-[#B8F229] flex items-center gap-1.5">
+                  <Terminal className="w-3.5 h-3.5" />
+                  Step 1 · Generate Real ML-DSA-65 Keypair Locally
+                </span>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    try {
+                      await navigator.clipboard.writeText(KEYGEN_COMMAND);
+                      setCopiedKeygen(true);
+                      setTimeout(() => setCopiedKeygen(false), 1800);
+                    } catch {
+                      // Clipboard unavailable in restricted contexts
+                    }
+                  }}
+                  className="inline-flex items-center gap-1 px-2 py-1 border border-[#2F332C] bg-[#0D0E0D] text-[#F4F1EA] hover:border-[#B8F229] hover:text-[#B8F229] font-mono text-[10px] uppercase tracking-wider cursor-pointer transition-colors"
+                >
+                  {copiedKeygen ? (
+                    <>
+                      <Check className="w-3 h-3 text-[#B8F229]" />
+                      Copied
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="w-3 h-3" />
+                      Copy Command
+                    </>
+                  )}
+                </button>
+              </div>
+              <pre className="p-2.5 bg-[#0D0E0D] border border-[#262924] font-mono text-[11px] text-[#F4F1EA] overflow-x-auto select-all">
+                {KEYGEN_COMMAND}
+              </pre>
+              <div className="text-[11px] text-[#9C9A91] flex items-start gap-2 leading-relaxed">
+                <ShieldAlert className="w-4 h-4 text-[#B8F229] shrink-0 mt-0.5" />
+                <span>
+                  <strong className="text-[#F4F1EA]">Zero Browser Private Keys:</strong> The private
+                  key is saved locally in <code>.qrygent-local/agent-01.mldsa-key.json</code>{' '}
+                  (gitignored). Paste only the printed <code>agentId</code>, <code>keyId</code>, and{' '}
+                  <code>publicKeyHex</code> into the form on the right, then sign the MetaMask prompt.
+                </span>
+              </div>
+            </div>
+          </PqcDarkCard>
+
+          {/* Owner-Authorized Registration Form */}
+          <LedgerCard className="lg:col-span-5 p-6 space-y-4">
+            <div className="flex items-center justify-between gap-2 pb-3 border-b border-[#141412]/10">
+              <h2 className="font-mono text-xs uppercase tracking-wider font-semibold text-[#141412] flex items-center gap-2">
+                <KeyRound className="w-4 h-4" />
+                Register Public Key
               </h2>
-              <p className="text-xs text-[#9C9A91] leading-relaxed">
-                Authenticates canonical payment instructions off-chain before the verifier issues a
-                short-lived ECDSA EIP-712 attestation for the EVM vault contract.
-              </p>
+              <ZoneBadge tone={wallet.isConnected ? 'vault' : 'neutral'}>
+                {wallet.isConnected ? 'Owner Wallet Ready' : 'Connect Wallet to Sign'}
+              </ZoneBadge>
             </div>
-            <LatticeKeyVisual
-              fingerprint={publicKeyInput.trim().length >= 16 ? publicKeyInput.trim() : null}
-              size={64}
-              dark
-            />
-          </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-3 border-t border-[#262924] font-mono">
-            <div>
-              <div className="text-[10px] uppercase text-[#9C9A91]">Security Level</div>
-              <div className="text-sm text-[#F4F1EA] mt-1">NIST Level 3</div>
-            </div>
-            <div>
-              <div className="text-[10px] uppercase text-[#9C9A91]">Public Key Spec</div>
-              <div className="text-sm text-[#F4F1EA] mt-1">1,952 bytes</div>
-            </div>
-            <div>
-              <div className="text-[10px] uppercase text-[#9C9A91]">Signature Spec</div>
-              <div className="text-sm text-[#F4F1EA] mt-1">3,309 bytes</div>
-            </div>
-            <div>
-              <div className="text-[10px] uppercase text-[#9C9A91]">Key Custody</div>
-              <div className="text-sm text-[#B8F229] mt-1">Local Agent Only</div>
-            </div>
-          </div>
+            <form onSubmit={handleRegister} className="space-y-3.5" noValidate>
+              <div>
+                <label
+                  htmlFor="agent-label"
+                  className="block font-mono text-[10px] uppercase tracking-wider text-[#5F5E56] mb-1"
+                >
+                  Agent Label
+                </label>
+                <input
+                  id="agent-label"
+                  type="text"
+                  value={agentLabel}
+                  onChange={(e) => setAgentLabel(e.target.value)}
+                  placeholder="e.g. Treasury Settlement Simulator"
+                  className="w-full px-3 py-2 border border-[#141412]/25 bg-white text-xs focus:outline-none focus:border-[#2B59C3]"
+                />
+              </div>
 
-          <div className="p-3.5 bg-[#151714] border border-[#262924] space-y-2.5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="font-mono text-[10px] uppercase tracking-wider text-[#B8F229] flex items-center gap-1.5">
-                <Terminal className="w-3.5 h-3.5" />
-                Step 1 · Generate Real ML-DSA-65 Keypair Locally
-              </span>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label
+                    htmlFor="agent-id"
+                    className="block font-mono text-[10px] uppercase tracking-wider text-[#5F5E56] mb-1"
+                  >
+                    Agent ID (bytes32)
+                  </label>
+                  <input
+                    id="agent-id"
+                    type="text"
+                    value={agentIdHex}
+                    onChange={(e) => setAgentIdHex(e.target.value)}
+                    placeholder="0x0000… (64 hex)"
+                    className="w-full px-3 py-2 border border-[#141412]/25 bg-white font-mono text-xs focus:outline-none focus:border-[#2B59C3]"
+                  />
+                </div>
+                <div>
+                  <label
+                    htmlFor="key-id"
+                    className="block font-mono text-[10px] uppercase tracking-wider text-[#5F5E56] mb-1"
+                  >
+                    Key ID (bytes32)
+                  </label>
+                  <input
+                    id="key-id"
+                    type="text"
+                    value={keyIdHex}
+                    onChange={(e) => setKeyIdHex(e.target.value)}
+                    placeholder="0x0000… (64 hex)"
+                    className="w-full px-3 py-2 border border-[#141412]/25 bg-white font-mono text-xs focus:outline-none focus:border-[#2B59C3]"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label
+                  htmlFor="agent-pubkey"
+                  className="block font-mono text-[10px] uppercase tracking-wider text-[#5F5E56] mb-1"
+                >
+                  ML-DSA-65 Public Key (1,952 bytes · Public Material Only)
+                </label>
+                <textarea
+                  id="agent-pubkey"
+                  rows={3}
+                  value={publicKeyInput}
+                  onChange={(e) => setPublicKeyInput(e.target.value)}
+                  placeholder="Paste 0x-hex or base64 ML-DSA-65 public key from agent CLI..."
+                  className="w-full px-3 py-2 border border-[#141412]/25 bg-white font-mono text-[11px] focus:outline-none focus:border-[#2B59C3]"
+                />
+              </div>
+
+              {formError ? <ErrorAlert title="Registration Blocked" message={formError} /> : null}
+
+              {formSuccess ? (
+                <div
+                  role="status"
+                  className="p-3 border border-[#2E4A00]/35 bg-[#2E4A00]/10 text-xs text-[#141412] flex items-center gap-2"
+                >
+                  <CheckCircle2 className="w-4 h-4 text-[#2E4A00] shrink-0" />
+                  <span>{formSuccess}</span>
+                </div>
+              ) : null}
+
               <button
-                type="button"
-                onClick={async () => {
-                  try {
-                    await navigator.clipboard.writeText(KEYGEN_COMMAND);
-                    setCopiedKeygen(true);
-                    setTimeout(() => setCopiedKeygen(false), 1800);
-                  } catch {
-                    // Clipboard unavailable in restricted contexts
-                  }
-                }}
-                className="inline-flex items-center gap-1 px-2 py-1 border border-[#2F332C] bg-[#0D0E0D] text-[#F4F1EA] hover:border-[#B8F229] hover:text-[#B8F229] font-mono text-[10px] uppercase tracking-wider cursor-pointer transition-colors"
+                type="submit"
+                disabled={registerMutation.isPending || wallet.isSigningMessage}
+                className="w-full py-2.5 px-4 bg-[#0D0E0D] text-[#B8F229] font-mono text-xs uppercase tracking-wider flex items-center justify-center gap-2 cursor-pointer hover:bg-[#1a1c19] disabled:opacity-50"
               >
-                {copiedKeygen ? (
-                  <>
-                    <Check className="w-3 h-3 text-[#B8F229]" />
-                    Copied
-                  </>
-                ) : (
-                  <>
-                    <Copy className="w-3 h-3" />
-                    Copy Command
-                  </>
-                )}
+                <Lock className="w-3.5 h-3.5" />
+                {wallet.isSigningMessage
+                  ? 'Awaiting Owner Wallet Signature…'
+                  : registerMutation.isPending
+                    ? 'Registering Key…'
+                    : 'Sign & Register ML-DSA-65 Key'}
               </button>
-            </div>
-            <pre className="p-2.5 bg-[#0D0E0D] border border-[#262924] font-mono text-[11px] text-[#F4F1EA] overflow-x-auto select-all">
-              {KEYGEN_COMMAND}
-            </pre>
-            <div className="text-[11px] text-[#9C9A91] flex items-start gap-2 leading-relaxed">
-              <ShieldAlert className="w-4 h-4 text-[#B8F229] shrink-0 mt-0.5" />
-              <span>
-                <strong className="text-[#F4F1EA]">Zero Browser Private Keys:</strong> The private
-                key is saved locally in <code>.qrygent-local/agent-01.mldsa-key.json</code>{' '}
-                (gitignored). Paste only the printed <code>agentId</code>, <code>keyId</code>, and{' '}
-                <code>publicKeyHex</code> into the form on the right, then sign the MetaMask prompt.
-              </span>
-            </div>
-          </div>
-        </PqcDarkCard>
-
-        {/* Owner-Authorized Registration Form */}
-        <LedgerCard className="lg:col-span-5 p-6 space-y-4">
-          <div className="flex items-center justify-between gap-2 pb-3 border-b border-[#141412]/10">
-            <h2 className="font-mono text-xs uppercase tracking-wider font-semibold text-[#141412] flex items-center gap-2">
-              <KeyRound className="w-4 h-4" />
-              Register Public Key
-            </h2>
-            <ZoneBadge tone={wallet.isConnected ? 'vault' : 'neutral'}>
-              {wallet.isConnected ? 'Owner Wallet Ready' : 'Connect Wallet to Sign'}
-            </ZoneBadge>
-          </div>
-
-          <form onSubmit={handleRegister} className="space-y-3.5" noValidate>
-            <div>
-              <label
-                htmlFor="agent-label"
-                className="block font-mono text-[10px] uppercase tracking-wider text-[#5F5E56] mb-1"
-              >
-                Agent Label
-              </label>
-              <input
-                id="agent-label"
-                type="text"
-                value={agentLabel}
-                onChange={(e) => setAgentLabel(e.target.value)}
-                placeholder="e.g. Treasury Settlement Simulator"
-                className="w-full px-3 py-2 border border-[#141412]/25 bg-white text-xs focus:outline-none focus:border-[#2B59C3]"
-              />
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label
-                  htmlFor="agent-id"
-                  className="block font-mono text-[10px] uppercase tracking-wider text-[#5F5E56] mb-1"
-                >
-                  Agent ID (bytes32)
-                </label>
-                <input
-                  id="agent-id"
-                  type="text"
-                  value={agentIdHex}
-                  onChange={(e) => setAgentIdHex(e.target.value)}
-                  placeholder="0x0000… (64 hex)"
-                  className="w-full px-3 py-2 border border-[#141412]/25 bg-white font-mono text-xs focus:outline-none focus:border-[#2B59C3]"
-                />
-              </div>
-              <div>
-                <label
-                  htmlFor="key-id"
-                  className="block font-mono text-[10px] uppercase tracking-wider text-[#5F5E56] mb-1"
-                >
-                  Key ID (bytes32)
-                </label>
-                <input
-                  id="key-id"
-                  type="text"
-                  value={keyIdHex}
-                  onChange={(e) => setKeyIdHex(e.target.value)}
-                  placeholder="0x0000… (64 hex)"
-                  className="w-full px-3 py-2 border border-[#141412]/25 bg-white font-mono text-xs focus:outline-none focus:border-[#2B59C3]"
-                />
-              </div>
-            </div>
-
-            <div>
-              <label
-                htmlFor="agent-pubkey"
-                className="block font-mono text-[10px] uppercase tracking-wider text-[#5F5E56] mb-1"
-              >
-                ML-DSA-65 Public Key (1,952 bytes · Public Material Only)
-              </label>
-              <textarea
-                id="agent-pubkey"
-                rows={3}
-                value={publicKeyInput}
-                onChange={(e) => setPublicKeyInput(e.target.value)}
-                placeholder="Paste 0x-hex or base64 ML-DSA-65 public key from agent CLI..."
-                className="w-full px-3 py-2 border border-[#141412]/25 bg-white font-mono text-[11px] focus:outline-none focus:border-[#2B59C3]"
-              />
-            </div>
-
-            {formError ? <ErrorAlert title="Registration Blocked" message={formError} /> : null}
-
-            {formSuccess ? (
-              <div
-                role="status"
-                className="p-3 border border-[#2E4A00]/35 bg-[#2E4A00]/10 text-xs text-[#141412] flex items-center gap-2"
-              >
-                <CheckCircle2 className="w-4 h-4 text-[#2E4A00] shrink-0" />
-                <span>{formSuccess}</span>
-              </div>
-            ) : null}
-
-            <button
-              type="submit"
-              disabled={registerMutation.isPending || wallet.isSigningMessage}
-              className="w-full py-2.5 px-4 bg-[#0D0E0D] text-[#B8F229] font-mono text-xs uppercase tracking-wider flex items-center justify-center gap-2 cursor-pointer hover:bg-[#1a1c19] disabled:opacity-50"
-            >
-              <Lock className="w-3.5 h-3.5" />
-              {wallet.isSigningMessage
-                ? 'Awaiting Owner Wallet Signature…'
-                : registerMutation.isPending
-                  ? 'Registering Key…'
-                  : 'Sign & Register ML-DSA-65 Key'}
-            </button>
-          </form>
-        </LedgerCard>
-      </div>
+            </form>
+          </LedgerCard>
+        </div>
       </div>
 
       {/* Live Registered Agents Directory */}

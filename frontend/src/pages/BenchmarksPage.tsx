@@ -244,11 +244,10 @@ export function BenchmarksPage() {
               </h2>
               <ZoneBadge tone="neutral">Reproducibility Spec</ZoneBadge>
             </div>
-            <p className="text-xs text-[#5F5E56] leading-relaxed">
-              Run <code>npm --prefix pqc-service run bench</code> to produce{' '}
-              <code>pqc-service/benchmarks/latest.json</code> and <code>docs/BENCHMARKS.md</code>,
-              then either run <code>pqc-service</code> (served at <code>GET /v1/benchmarks</code>)
-              or upload the generated JSON file using the button above.
+            <p className="text-xs text-[#56595C] leading-relaxed">
+              Connect to a verification service serving measured telemetry at{' '}
+              <code>GET /v1/benchmarks</code>, or upload a benchmark JSON report above to inspect
+              hardware-measured ML-DSA-65 keygen, signing, verification, and byte-size metrics.
             </p>
           </LedgerCard>
         </div>

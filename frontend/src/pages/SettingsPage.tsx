@@ -170,8 +170,7 @@ export function SettingsPage() {
                 <th className="py-3 px-6">Variable</th>
                 <th className="py-3 px-4">Status</th>
                 <th className="py-3 px-4">Value / Validation</th>
-                <th className="py-3 px-4">Purpose</th>
-                <th className="py-3 px-6">Owner</th>
+                <th className="py-3 px-6">Purpose</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#141412]/10 text-xs">
@@ -222,8 +221,7 @@ export function SettingsPage() {
                         <span className="text-[#5F5E56]">Not set</span>
                       )}
                     </td>
-                    <td className="py-3.5 px-4 text-[#5F5E56]">{row.requiredFor}</td>
-                    <td className="py-3.5 px-6 text-[#5F5E56] whitespace-nowrap">{row.owner}</td>
+                    <td className="py-3.5 px-6 text-[#56595C]">{row.requiredFor}</td>
                   </tr>
                 );
               })}
@@ -232,13 +230,12 @@ export function SettingsPage() {
         </div>
       </LedgerCard>
 
-      <div className="p-4 bg-[#0D0E0D] text-[#F4F1EA] border border-[#262924] rounded-[2px] flex items-start gap-3 text-xs">
-        <Shield className="w-4 h-4 text-[#B8F229] shrink-0 mt-0.5" />
-        <p className="text-[#9C9A91] leading-relaxed">
-          <strong className="text-[#F4F1EA]">Frontend Security Boundary Reminder:</strong> Do not
-          place private keys, verifier ECDSA signing keys, seed phrases, or secret API tokens into{' '}
-          <code>.env.local</code> under <code>VITE_*</code> prefixes. Every variable exposed to Vite
-          is public in the compiled browser bundle.
+      <div className="p-4 bg-[#0B0D0E] text-[#F4F3EE] border border-[#23292B] rounded-[2px] flex items-start gap-3 text-xs">
+        <Shield className="w-4 h-4 text-[#D4F857] shrink-0 mt-0.5" />
+        <p className="text-[#98A09E] leading-relaxed">
+          <strong className="text-[#F4F3EE]">Client Security Boundary:</strong> Only public network,
+          contract, and endpoint identifiers are exposed to the browser bundle. Private keys and
+          verifier signing secrets remain strictly server-side.
         </p>
       </div>
 

@@ -1,11 +1,11 @@
 import { useState, type ReactNode } from 'react';
-import { NavLink, useLocation } from 'react-router-dom';
+import { Link, NavLink, useLocation } from 'react-router-dom';
 import {
   Activity,
   AlertTriangle,
+  ArrowLeft,
+  BookOpen,
   Cpu,
-  FileCheck2,
-  Gauge,
   KeyRound,
   LayoutGrid,
   LogOut,
@@ -20,28 +20,80 @@ import {
 import { envConfig } from '../../config/env';
 import { formatBaseUnits, truncateHex } from '../../domain/units';
 import { useVaultSummary, useVerifierHealth, useWalletNetwork } from '../../hooks/useQrygentData';
+import { QrygentMark } from '../brand/QrygentMark';
+import { GuidedIntroModal } from '../onboarding/GuidedIntroModal';
 import { TestnetAssetBadge } from '../primitives/AtelierPrimitives';
 
 interface NavItem {
   to: string;
+  matchPrefixes: string[];
   index: string;
   label: string;
+  subtitle: string;
   icon: typeof LayoutGrid;
 }
 
 const NAV_ITEMS: NavItem[] = [
-  { to: '/', index: '01', label: 'Overview', icon: LayoutGrid },
-  { to: '/vault', index: '02', label: 'Vault', icon: Vault },
-  { to: '/agents', index: '03', label: 'Agents & ML-DSA', icon: KeyRound },
-  { to: '/mandates', index: '04', label: 'Mandates', icon: FileCheck2 },
-  { to: '/payments', index: '05', label: 'Payments', icon: Activity },
-  { to: '/security', index: '06', label: 'Security', icon: ShieldCheck },
-  { to: '/benchmarks', index: '07', label: 'Benchmarks', icon: Gauge },
-  { to: '/settings', index: '08', label: 'Settings', icon: Settings },
+  {
+    to: '/app',
+    matchPrefixes: ['/app'],
+    index: '01',
+    label: 'Command Overview',
+    subtitle: 'Live balances & 3-step setup guide',
+    icon: LayoutGrid,
+  },
+  {
+    to: '/app/vault',
+    matchPrefixes: ['/app/vault', '/app/mandates'],
+    index: '02',
+    label: 'Vault & Spending Rules',
+    subtitle: 'Deposit tUSD8 & create AI mandates',
+    icon: Vault,
+  },
+  {
+    to: '/app/agents',
+    matchPrefixes: ['/app/agents'],
+    index: '03',
+    label: 'Agent ID Cards',
+    subtitle: 'Register & rotate ML-DSA-65 keys',
+    icon: KeyRound,
+  },
+  {
+    to: '/app/payments',
+    matchPrefixes: ['/app/payments'],
+    index: '04',
+    label: 'Payment Inspector',
+    subtitle: 'Verify signatures & execute transfers',
+    icon: Activity,
+  },
+  {
+    to: '/app/security',
+    matchPrefixes: ['/app/security', '/app/benchmarks'],
+    index: '05',
+    label: 'Security & Benchmarks',
+    subtitle: 'Audit log & NIST FIPS 204 metrics',
+    icon: ShieldCheck,
+  },
+  {
+    to: '/app/settings',
+    matchPrefixes: ['/app/settings'],
+    index: '06',
+    label: 'System Diagnostics',
+    subtitle: 'Chain 44005 & service health',
+    icon: Settings,
+  },
 ];
+
+function isNavItemActive(item: NavItem, pathname: string): boolean {
+  if (item.to === '/app') {
+    return pathname === '/app' || pathname === '/app/';
+  }
+  return item.matchPrefixes.some((prefix) => pathname.startsWith(prefix));
+}
 
 export function AppShell({ children }: { children: ReactNode }) {
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [tourOpen, setTourOpen] = useState(false);
   const location = useLocation();
   const wallet = useWalletNetwork();
   const healthQuery = useVerifierHealth();
@@ -52,9 +104,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const tokenSymbol = wallet.tokenBalance.symbol ?? vaultSummary?.tokenSymbol ?? 'tUSD8';
 
   const currentNav =
-    NAV_ITEMS.find((item) =>
-      item.to === '/' ? location.pathname === '/' : location.pathname.startsWith(item.to),
-    ) ?? NAV_ITEMS[0]!;
+    NAV_ITEMS.find((item) => isNavItemActive(item, location.pathname)) ?? NAV_ITEMS[0]!;
 
   const health = healthQuery.data;
   const healthStatus = health?.status ?? (healthQuery.isLoading ? 'checking' : 'unreachable');
@@ -67,24 +117,16 @@ export function AppShell({ children }: { children: ReactNode }) {
   };
 
   const spineContent = (
-    <div className="flex flex-col justify-between h-full gap-6 p-5 bg-[#0D0E0D] text-[#F4F1EA] bg-pqc-grid">
+    <div className="flex flex-col justify-between h-full gap-6 p-5 bg-[#0B0D0E] text-[#F4F3EE] bg-pqc-grid">
       <div className="space-y-6">
         {/* Brand Header */}
-        <div className="flex items-start justify-between gap-2 pb-5 border-b border-[#262924]">
-          <div>
-            <div className="flex items-center gap-2">
-              <span className="font-display text-xl font-extrabold tracking-tight text-[#F4F1EA]">
-                QRYGENT
-              </span>
-              <span className="w-2 h-2 rounded-full bg-[#B8F229]" aria-hidden="true" />
-            </div>
-            <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-[#9C9A91] mt-1">
-              PQC Payment Vault
-            </p>
-          </div>
+        <div className="flex items-start justify-between gap-2 pb-5 border-b border-[#23292B]">
+          <Link to="/" onClick={() => setMobileNavOpen(false)} aria-label="Back to Qrygent home">
+            <QrygentMark dark />
+          </Link>
           <button
             type="button"
-            className="lg:hidden p-1.5 text-[#9C9A91] hover:text-[#F4F1EA]"
+            className="lg:hidden p-1.5 text-[#98A09E] hover:text-[#F4F3EE]"
             onClick={() => setMobileNavOpen(false)}
             aria-label="Close navigation menu"
           >
@@ -92,29 +134,36 @@ export function AppShell({ children }: { children: ReactNode }) {
           </button>
         </div>
 
-        {/* Navigation Links */}
-        <nav aria-label="Primary navigation" className="space-y-1">
+        {/* Plain-Language Navigation Links with 1-Line Subtitles */}
+        <nav aria-label="Primary navigation" className="space-y-1.5">
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
+            const active = isNavItemActive(item, location.pathname);
             return (
               <NavLink
                 key={item.to}
                 to={item.to}
-                end={item.to === '/'}
                 onClick={() => setMobileNavOpen(false)}
-                className={({ isActive }) =>
-                  `group flex items-center justify-between px-3 py-2.5 text-xs font-mono transition-colors border-l-2 ${
-                    isActive
-                      ? 'bg-[#171A15] text-[#B8F229] border-[#B8F229]'
-                      : 'text-[#A8A69E] border-transparent hover:text-[#F4F1EA] hover:bg-[#151714]'
-                  }`
-                }
+                className={`group flex items-start gap-2.5 px-3 py-2.5 transition-colors border-l-2 rounded-r-[2px] ${active
+                    ? 'bg-[#0D3B2E]/55 text-[#D4F857] border-[#D4F857]'
+                    : 'text-[#C8CECC] border-transparent hover:text-[#F4F3EE] hover:bg-[#121617]'
+                  }`}
               >
-                <span className="flex items-center gap-2.5">
-                  <Icon className="w-3.5 h-3.5 opacity-80" aria-hidden="true" />
-                  <span className="tracking-wide uppercase">{item.label}</span>
+                <Icon className="w-4 h-4 mt-0.5 shrink-0 opacity-90" aria-hidden="true" />
+                <span className="min-w-0 flex-1">
+                  <span className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-semibold tracking-tight leading-tight">
+                      {item.label}
+                    </span>
+                    <span className="font-mono text-[10px] opacity-55">{item.index}</span>
+                  </span>
+                  <span
+                    className={`block text-[10.5px] leading-snug mt-0.5 ${active ? 'text-[#D4F857]/80' : 'text-[#7F8885]'
+                      }`}
+                  >
+                    {item.subtitle}
+                  </span>
                 </span>
-                <span className="text-[10px] opacity-60">{item.index}</span>
               </NavLink>
             );
           })}
@@ -122,18 +171,18 @@ export function AppShell({ children }: { children: ReactNode }) {
       </div>
 
       {/* Cryptographic Telemetry Spine Footer */}
-      <div className="space-y-3 pt-5 border-t border-[#262924]">
+      <div className="space-y-3 pt-5 border-t border-[#23292B]">
         {/* Verifier Liveness Card */}
-        <div className="p-3 bg-[#151714] border border-[#262924] rounded-[2px] space-y-2">
+        <div className="p-3 bg-[#121617] border border-[#23292B] rounded-[2px] space-y-2">
           <div className="flex items-center justify-between">
-            <span className="font-mono text-[10px] uppercase tracking-wider text-[#9C9A91] flex items-center gap-1.5">
-              <Cpu className="w-3 h-3 text-[#B8F229]" aria-hidden="true" />
+            <span className="font-mono text-[10px] uppercase tracking-wider text-[#98A09E] flex items-center gap-1.5">
+              <Cpu className="w-3 h-3 text-[#D4F857]" aria-hidden="true" />
               PQC Verifier
             </span>
             <button
               type="button"
               onClick={() => healthQuery.refetch()}
-              className="text-[#9C9A91] hover:text-[#F4F1EA] p-0.5 cursor-pointer"
+              className="text-[#98A09E] hover:text-[#F4F3EE] p-0.5 cursor-pointer"
               title="Re-check PQC verifier health"
               aria-label="Re-check PQC verifier health"
             >
@@ -146,25 +195,24 @@ export function AppShell({ children }: { children: ReactNode }) {
           <div className="flex items-center justify-between font-mono text-[11px]">
             <span className="flex items-center gap-1.5">
               <span
-                className={`w-2 h-2 rounded-full ${
-                  healthStatus === 'healthy'
-                    ? 'bg-[#B8F229]'
+                className={`w-2 h-2 rounded-full ${healthStatus === 'healthy'
+                    ? 'bg-[#D4F857]'
                     : healthStatus === 'unconfigured'
                       ? 'bg-[#B45309]'
                       : healthStatus === 'checking'
-                        ? 'bg-[#2B59C3]'
-                        : 'bg-[#C81E3A]'
-                }`}
+                        ? 'bg-[#38BDF8]'
+                        : 'bg-[#C92A2A]'
+                  }`}
               />
               <span className="uppercase">{healthStatus}</span>
             </span>
             {health?.latencyMs !== undefined ? (
-              <span className="text-[#9C9A91]">{health.latencyMs}ms</span>
+              <span className="text-[#98A09E] tabular-nums">{health.latencyMs}ms</span>
             ) : (
-              <span className="text-[#9C9A91]">ML-DSA-65</span>
+              <span className="text-[#98A09E]">ML-DSA-65</span>
             )}
           </div>
-          <div className="font-mono text-[10px] text-[#7D7B73] truncate">
+          <div className="font-mono text-[10px] text-[#7F8885] truncate">
             {envConfig.pqcServiceBaseUrl === ''
               ? 'Same-origin (/v1)'
               : envConfig.pqcServiceBaseUrl ?? 'VITE_PQC_SERVICE_BASE_URL unset'}
@@ -172,8 +220,8 @@ export function AppShell({ children }: { children: ReactNode }) {
         </div>
 
         {/* Wallet Connection Module */}
-        <div className="p-3 bg-[#151714] border border-[#262924] rounded-[2px] space-y-2.5">
-          <div className="flex items-center justify-between font-mono text-[10px] uppercase tracking-wider text-[#9C9A91]">
+        <div className="p-3 bg-[#121617] border border-[#23292B] rounded-[2px] space-y-2.5">
+          <div className="flex items-center justify-between font-mono text-[10px] uppercase tracking-wider text-[#98A09E]">
             <span className="flex items-center gap-1.5">
               <Wallet className="w-3 h-3" aria-hidden="true" />
               Owner Wallet
@@ -186,38 +234,39 @@ export function AppShell({ children }: { children: ReactNode }) {
           {wallet.isConnected && wallet.address ? (
             <div className="space-y-2">
               <div className="flex items-center justify-between gap-2">
-                <span className="font-mono text-xs text-[#F4F1EA]">
+                <span className="font-mono text-xs text-[#F4F3EE]">
                   {truncateHex(wallet.address)}
                 </span>
                 <button
                   type="button"
                   onClick={() => wallet.disconnect()}
-                  className="inline-flex items-center gap-1 font-mono text-[10px] uppercase text-[#9C9A91] hover:text-[#F4F1EA] cursor-pointer"
+                  className="inline-flex items-center gap-1 font-mono text-[10px] uppercase text-[#98A09E] hover:text-[#F4F3EE] cursor-pointer"
                 >
                   <LogOut className="w-3 h-3" />
                   Disconnect
                 </button>
               </div>
               {wallet.isSupportedChain ? (
-                <div className="pt-2 border-t border-[#262924] grid grid-cols-2 gap-2 font-mono text-[10px]">
+                <div className="pt-2 border-t border-[#23292B] grid grid-cols-2 gap-2 font-mono text-[10px]">
                   <div>
-                    <div className="text-[#7D7B73] uppercase">Wallet {tokenSymbol}</div>
-                    <div className="text-[#B8F229] font-semibold mt-0.5">
+                    <div className="text-[#7F8885] uppercase">Wallet {tokenSymbol}</div>
+                    <div className="text-[#D4F857] font-semibold mt-0.5 tabular-nums">
                       {wallet.tokenBalance.rawBalance !== undefined
                         ? formatBaseUnits(wallet.tokenBalance.rawBalance, tokenDecimals)
                         : '—'}
                     </div>
                   </div>
                   <div>
-                    <div className="text-[#7D7B73] uppercase">
+                    <div className="text-[#7F8885] uppercase">
                       Gas ({wallet.nativeBalance.symbol})
                     </div>
-                    <div className="text-[#F4F1EA] mt-0.5">
+                    <div className="text-[#F4F3EE] mt-0.5 tabular-nums">
                       {wallet.nativeBalance.rawBalance !== undefined
                         ? formatBaseUnits(
-                            wallet.nativeBalance.rawBalance,
-                            wallet.nativeBalance.decimals,
-                          )
+                          wallet.nativeBalance.rawBalance,
+                          wallet.nativeBalance.decimals,
+                          4,
+                        )
                         : '—'}
                     </div>
                   </div>
@@ -228,7 +277,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                   type="button"
                   onClick={() => wallet.switchChain({ chainId: wallet.targetChainId! })}
                   disabled={wallet.isSwitching}
-                  className="w-full py-1.5 px-2.5 bg-[#C81E3A] text-white font-mono text-[10px] uppercase tracking-wider cursor-pointer disabled:opacity-50"
+                  className="w-full py-1.5 px-2.5 bg-[#C92A2A] text-white font-mono text-[10px] uppercase tracking-wider cursor-pointer disabled:opacity-50"
                 >
                   {wallet.isSwitching
                     ? 'Switching Chain…'
@@ -242,7 +291,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 type="button"
                 onClick={handleConnect}
                 disabled={wallet.isConnecting || wallet.connectors.length === 0}
-                className="w-full py-2 px-3 bg-[#B8F229] text-[#0D0E0D] font-mono text-[11px] font-semibold uppercase tracking-wider hover:bg-[#c8f752] transition-colors cursor-pointer disabled:opacity-50"
+                className="w-full py-2 px-3 bg-[#D4F857] text-[#0B0D0E] font-mono text-[11px] font-semibold uppercase tracking-wider hover:bg-[#e1fc83] transition-colors cursor-pointer disabled:opacity-50"
               >
                 {wallet.isConnecting ? 'Connecting…' : 'Connect EVM Wallet'}
               </button>
@@ -254,7 +303,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                     type="button"
                     onClick={() => wallet.connect({ connector: wcConnector })}
                     disabled={wallet.isConnecting}
-                    className="w-full py-1.5 px-3 border border-[#2F332C] text-[#F4F1EA] font-mono text-[10px] uppercase tracking-wider hover:bg-[#1D201B] transition-colors cursor-pointer disabled:opacity-50"
+                    className="w-full py-1.5 px-3 border border-[#23292B] text-[#F4F3EE] font-mono text-[10px] uppercase tracking-wider hover:bg-[#191F21] transition-colors cursor-pointer disabled:opacity-50"
                   >
                     WalletConnect (Reown)
                   </button>
@@ -262,15 +311,15 @@ export function AppShell({ children }: { children: ReactNode }) {
             </div>
           )}
           {wallet.connectError ? (
-            <p className="text-[10px] text-[#f87171] leading-snug">
+            <p className="text-[10px] text-[#FF8787] leading-snug">
               {wallet.connectError.message}
             </p>
           ) : null}
         </div>
 
         {/* Hybrid Trust Boundary Caption */}
-        <p className="text-[10px] leading-relaxed text-[#7D7B73]">
-          <strong className="text-[#C8C6BC]">Trust Boundary:</strong> Off-chain ML-DSA-65
+        <p className="text-[10px] leading-relaxed text-[#7F8885]">
+          <strong className="text-[#C8CECC]">Trust Boundary:</strong> Off-chain ML-DSA-65
           verification · ECDSA EIP-712 attestation · Independent on-chain mandate enforcement.
         </p>
       </div>
@@ -278,16 +327,16 @@ export function AppShell({ children }: { children: ReactNode }) {
   );
 
   return (
-    <div className="min-h-screen flex bg-[#F7F5F0] text-[#141412]">
-      {/* Desktop Permanent Dark Cryptographic Spine */}
-      <aside className="hidden lg:block w-[272px] shrink-0 sticky top-0 h-screen overflow-y-auto border-r border-[#262924]">
+    <div className="min-h-screen flex bg-[#F7F6F2] text-[#0E1012]">
+      {/* Desktop Permanent Obsidian Instrument Spine */}
+      <aside className="hidden lg:block w-[288px] shrink-0 sticky top-0 h-screen overflow-y-auto border-r border-[#23292B]">
         {spineContent}
       </aside>
 
       {/* Mobile Drawer Overlay */}
       {mobileNavOpen ? (
         <div className="fixed inset-0 z-50 lg:hidden flex">
-          <div className="w-[280px] max-w-[85vw] h-full overflow-y-auto shadow-2xl">
+          <div className="w-[292px] max-w-[85vw] h-full overflow-y-auto shadow-2xl">
             {spineContent}
           </div>
           <button
@@ -299,42 +348,56 @@ export function AppShell({ children }: { children: ReactNode }) {
         </div>
       ) : null}
 
-      {/* Main Warm Bone Financial Ledger Workspace */}
+      {/* Main Warm Alabaster Financial Workspace */}
       <div className="flex-1 min-w-0 flex flex-col bg-atelier-grid">
         {/* Top Utility Strip */}
-        <div className="sticky top-0 z-20 bg-[#F7F5F0]/95 backdrop-blur-sm border-b border-[#141412]/15 px-4 sm:px-8 py-3 flex flex-wrap items-center justify-between gap-3">
+        <div className="sticky top-0 z-20 bg-[#F7F6F2]/92 backdrop-blur-md border-b border-[#E2DFD7] px-4 sm:px-8 py-3 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <button
               type="button"
               onClick={() => setMobileNavOpen(true)}
-              className="lg:hidden p-1.5 border border-[#141412]/20 bg-white text-[#141412]"
+              className="lg:hidden p-1.5 border border-[#E2DFD7] bg-white text-[#0E1012]"
               aria-label="Open navigation menu"
             >
               <Menu className="w-4 h-4" />
             </button>
-            <div className="font-mono text-[11px] uppercase tracking-[0.12em] text-[#5F5E56]">
-              <span className="text-[#141412] font-semibold">Qrygent Vault</span>
-              <span className="mx-2 opacity-40">/</span>
-              <span>
+            <div className="flex items-center gap-2.5 font-mono text-[11px] uppercase tracking-[0.12em] text-[#56595C]">
+              <Link
+                to="/"
+                className="inline-flex items-center gap-1 text-[#0D3B2E] hover:underline font-semibold"
+              >
+                <ArrowLeft className="w-3 h-3" />
+                Qrygent
+              </Link>
+              <span className="opacity-35">/</span>
+              <span className="text-[#0E1012] font-medium">
                 {currentNav.index} · {currentNav.label}
               </span>
             </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => setTourOpen(true)}
+              className="inline-flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-wider px-2.5 py-1 border border-[#E2DFD7] bg-[#FFFFFF] text-[#0D3B2E] hover:border-[#0D3B2E] transition-colors cursor-pointer rounded-[2px]"
+            >
+              <BookOpen className="w-3 h-3" />
+              Quick Guide
+            </button>
             <TestnetAssetBadge />
             {!envConfig.capabilities.hasChainConfig ? (
               <span className="font-mono text-[10px] uppercase tracking-wider px-2.5 py-1 border border-[#B45309]/40 bg-[#B45309]/10 text-[#B45309]">
                 Target Chain Unconfigured
               </span>
             ) : wallet.isWrongChain ? (
-              <span className="font-mono text-[10px] uppercase tracking-wider px-2.5 py-1 border border-[#C81E3A]/40 bg-[#C81E3A]/10 text-[#C81E3A] inline-flex items-center gap-1">
+              <span className="font-mono text-[10px] uppercase tracking-wider px-2.5 py-1 border border-[#C92A2A]/40 bg-[#C92A2A]/10 text-[#C92A2A] inline-flex items-center gap-1">
                 <AlertTriangle className="w-3 h-3" />
                 Unsupported Chain ({wallet.activeChainId})
               </span>
             ) : (
-              <span className="font-mono text-[10px] uppercase tracking-wider px-2.5 py-1 border border-[#2E4A00]/30 bg-[#2E4A00]/10 text-[#2E4A00]">
-                Target Chain {envConfig.chainId}
+              <span className="font-mono text-[10px] uppercase tracking-wider px-2.5 py-1 border border-[#0D3B2E]/25 bg-[#0D3B2E]/10 text-[#0D3B2E]">
+                QDay Aevum · Chain {envConfig.chainId}
               </span>
             )}
           </div>
@@ -344,7 +407,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         {wallet.isWrongChain && wallet.targetChainId ? (
           <div
             role="alert"
-            className="bg-[#C81E3A] text-white px-4 sm:px-8 py-2.5 flex flex-wrap items-center justify-between gap-3 text-xs"
+            className="bg-[#C92A2A] text-white px-4 sm:px-8 py-2.5 flex flex-wrap items-center justify-between gap-3 text-xs"
           >
             <div className="flex items-center gap-2">
               <AlertTriangle className="w-4 h-4 shrink-0" />
@@ -357,7 +420,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             <button
               type="button"
               onClick={() => wallet.switchChain({ chainId: wallet.targetChainId! })}
-              className="px-3 py-1 bg-white text-[#C81E3A] font-mono text-[10px] font-semibold uppercase tracking-wider cursor-pointer"
+              className="px-3 py-1 bg-white text-[#C92A2A] font-mono text-[10px] font-semibold uppercase tracking-wider cursor-pointer"
             >
               Switch Network
             </button>
@@ -369,6 +432,8 @@ export function AppShell({ children }: { children: ReactNode }) {
           {children}
         </main>
       </div>
+
+      <GuidedIntroModal open={tourOpen} onClose={() => setTourOpen(false)} />
     </div>
   );
 }

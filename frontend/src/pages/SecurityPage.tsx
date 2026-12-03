@@ -278,9 +278,9 @@ export function SecurityPage() {
             <h2 className="font-mono text-xs uppercase tracking-wider font-semibold text-[#141412]">
               Documented Threat &amp; Enforcement Separation Matrix
             </h2>
-            <p className="text-xs text-[#5F5E56] mt-0.5">
-              Source: <code>docs/API.md</code> &amp; <code>docs/SECURITY.md</code> §4 (reference
-              specification, not live event counts)
+            <p className="text-xs text-[#56595C] mt-0.5">
+              Defense-in-depth matrix separating off-chain ML-DSA-65 verification from independent
+              on-chain smart contract invariants.
             </p>
           </div>
           <ZoneBadge tone="bridge">Defense in Depth</ZoneBadge>

@@ -13,13 +13,13 @@ import {
   VAULT_CONTRACT_INTEGRATION,
 } from '../services/contracts/vaultInterface';
 import {
-  ErrorAlert,
   LedgerCard,
   SectionHeader,
   TestnetAssetBadge,
   UnavailableIntegrationCard,
   ZoneBadge,
 } from '../components/primitives/AtelierPrimitives';
+import { HumanizedVerdictCard } from '../components/primitives/HumanizedVerdictCard';
 
 export function VaultPage() {
   const qc = useQueryClient();
@@ -262,10 +262,10 @@ export function VaultPage() {
               ) : (
                 <>
                   <div className="font-mono text-3xl font-light text-[#141412]/35">—</div>
-                  <div className="text-xs text-[#5F5E56]">
+                  <div className="text-xs text-[#56595C]">
                     {vaultQuery.data?.status === 'error'
                       ? vaultQuery.data.message
-                      : 'Awaiting Vault ABI & deployed address.'}
+                      : 'Connect to QDay Aevum to load vault custody balance.'}
                   </div>
                 </>
               )}
@@ -396,7 +396,7 @@ export function VaultPage() {
             </div>
 
             {validationError ? (
-              <ErrorAlert title="Validation / Execution Blocked" message={validationError} />
+              <HumanizedVerdictCard error={validationError} layer="SMART_CONTRACT" />
             ) : null}
 
             {txStatus ? (
@@ -447,30 +447,29 @@ export function VaultPage() {
             <button
               type="submit"
               disabled={!canExecuteOnChain || isNotVaultOwner || isSubmitting}
-              className="w-full py-3 px-4 bg-[#0D0E0D] text-[#B8F229] font-mono text-xs uppercase tracking-wider flex items-center justify-center gap-2 disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer"
+              className="w-full py-3 px-4 bg-[#0D3B2E] text-[#D4F857] hover:bg-[#0A2E24] font-mono text-xs font-semibold uppercase tracking-wider flex items-center justify-center gap-2 disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer rounded-[2px]"
             >
               <Lock className="w-3.5 h-3.5" />
               {isSubmitting
                 ? 'Confirming in Wallet…'
-              : isNotVaultOwner && vaultData?.ownerAddress
-              ? `Owner Wallet Required (${truncateHex(vaultData.ownerAddress, 6, 4)})`
-              : canExecuteOnChain
-              ? tab === 'deposit'
-              ? 'Approve & Deposit Test Tokens'
-              : 'Execute Owner Withdrawal'
-                    : 'Awaiting Vault ABI & Verified Testnet'}
+                : isNotVaultOwner && vaultData?.ownerAddress
+                  ? `Owner Wallet Required (${truncateHex(vaultData.ownerAddress, 6, 4)})`
+                  : canExecuteOnChain
+                    ? tab === 'deposit'
+                      ? 'Approve & Deposit Test Tokens'
+                      : 'Execute Owner Withdrawal'
+                    : 'Connect Wallet on QDay Aevum to Continue'}
             </button>
           </form>
         </LedgerCard>
       </div>
 
-      {/* Vault Activity / Dependency Blocker */}
+      {/* Vault Activity / Setup Notice */}
       {vaultQuery.data?.status === 'unconfigured' ? (
         <UnavailableIntegrationCard
-          title="Vault Activity Ledger Pending Contract Handoff"
+          title="Vault Contract Not Configured"
           reason={vaultQuery.data.reason}
           missing={vaultQuery.data.missing}
-          owner={vaultQuery.data.owner}
         />
       ) : null}
     </div>

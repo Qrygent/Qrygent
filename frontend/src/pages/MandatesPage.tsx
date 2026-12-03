@@ -24,6 +24,7 @@ import {
   UnavailableIntegrationCard,
   ZoneBadge,
 } from '../components/primitives/AtelierPrimitives';
+import { HumanizedVerdictCard } from '../components/primitives/HumanizedVerdictCard';
 
 const BYTES32_RE = /^0x[0-9a-fA-F]{64}$/;
 
@@ -101,10 +102,10 @@ export function MandatesPage() {
 
   const canExecuteOnChain = Boolean(
     wallet.isConnected &&
-      wallet.isSupportedChain &&
-      envConfig.capabilities.hasVaultConfig &&
-      envConfig.capabilities.hasTokenConfig &&
-      VAULT_CONTRACT_INTEGRATION.abiReady,
+    wallet.isSupportedChain &&
+    envConfig.capabilities.hasVaultConfig &&
+    envConfig.capabilities.hasTokenConfig &&
+    VAULT_CONTRACT_INTEGRATION.abiReady,
   );
 
   const [mandateIdInput, setMandateIdInput] = useState('');
@@ -612,7 +613,9 @@ export function MandatesPage() {
             </button>
           </div>
 
-          {revokeError ? <ErrorAlert title="Mandate Revocation Failed" message={revokeError} /> : null}
+          {revokeError ? (
+            <HumanizedVerdictCard error={revokeError} layer="SMART_CONTRACT" />
+          ) : null}
 
           {mandatesState?.status === 'unconfigured' ? (
             <UnavailableIntegrationCard
@@ -700,8 +703,8 @@ export function MandatesPage() {
           ) : null}
 
           <LedgerCard className="p-5 space-y-3">
-            <div className="font-mono text-[10px] uppercase tracking-wider text-[#5F5E56]">
-              Smart Contract Enforcement Guarantees (docs/PRD.md §FR-07)
+            <div className="font-mono text-[10px] uppercase tracking-wider text-[#56595C]">
+              On-Chain Smart Contract Enforcement Guarantees
             </div>
             <ul className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs text-[#141412]">
               <li className="p-2.5 bg-[#F7F5F0] border border-[#141412]/10">

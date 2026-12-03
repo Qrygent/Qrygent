@@ -70,6 +70,7 @@ import {
   UnavailableIntegrationCard,
   ZoneBadge,
 } from '../components/primitives/AtelierPrimitives';
+import { HumanizedVerdictCard } from '../components/primitives/HumanizedVerdictCard';
 
 const DEMO_FALLBACK_MANDATE_ID = `0x${'11'.repeat(32)}` as Hex;
 
@@ -148,9 +149,9 @@ export function PaymentsPage() {
 
   const canExecuteOnChain = Boolean(
     wallet.isConnected &&
-      wallet.isSupportedChain &&
-      envConfig.capabilities.hasVaultConfig &&
-      VAULT_CONTRACT_INTEGRATION.abiReady,
+    wallet.isSupportedChain &&
+    envConfig.capabilities.hasVaultConfig &&
+    VAULT_CONTRACT_INTEGRATION.abiReady,
   );
 
   const liveMandates = mandatesQuery.data?.status === 'ready' ? mandatesQuery.data.data : [];
@@ -183,14 +184,14 @@ export function PaymentsPage() {
     selectedMandate?.approvedRecipients[0] ?? wallet.address ?? '<PASTE_APPROVED_RECIPIENT_0x>';
   const cliAmountBigInt = selectedMandate
     ? (() => {
-        const cap = selectedMandate.maxPerPayment;
-        const rem =
-          selectedMandate.aggregateBudget > selectedMandate.spentAmount
-            ? selectedMandate.aggregateBudget - selectedMandate.spentAmount
-            : 0n;
-        const minLimit = cap < rem ? cap : rem;
-        return minLimit > 100000n ? 100000n : minLimit > 0n ? minLimit : 100000n;
-      })()
+      const cap = selectedMandate.maxPerPayment;
+      const rem =
+        selectedMandate.aggregateBudget > selectedMandate.spentAmount
+          ? selectedMandate.aggregateBudget - selectedMandate.spentAmount
+          : 0n;
+      const minLimit = cap < rem ? cap : rem;
+      return minLimit > 100000n ? 100000n : minLimit > 0n ? minLimit : 100000n;
+    })()
     : 100000n;
   const cliAmount = cliAmountBigInt.toString();
 
@@ -349,7 +350,7 @@ export function PaymentsPage() {
 
     setIsQuickCreatingAgent(true);
     try {
-      const generated = await generateBrowserMldsa65Agent('Demo Treasury AI Bot');
+      const generated = await generateBrowserMldsa65Agent('Treasury Settlement Agent');
       const timestamp = Math.floor(Date.now() / 1000);
       const message = buildOwnerKeyAuthMessage({
         action: 'REGISTER_AGENT_KEY',
@@ -556,46 +557,44 @@ export function PaymentsPage() {
             <div className="font-mono text-[11px] uppercase tracking-wider font-semibold text-[#B45309]">
               PQC Verifier Online — Attestation Signing Key Not Configured Yet
             </div>
-            <p className="text-[#5F5E56] leading-relaxed">
-              <code>pqc-service</code> is reachable, so all <strong>Tamper &amp; Hack tests</strong>{' '}
-              work immediately and reject fail-closed. To issue a signed EIP-712 attestation for{' '}
-              <strong>Valid Payments</strong>, set <code>VERIFIER_ATTESTATION_PRIVATE_KEY</code>{' '}
-              in <code>pqc-service/.env</code> (matching on-chain <code>verifierSigner()</code>).
+            <p className="text-[#56595C] leading-relaxed">
+              The verification service is online, so negative signature and tamper checks run
+              immediately and fail closed. Issuing signed EIP-712 attestations for valid payments
+              requires the server&apos;s verifier attestation key to be configured for{' '}
+              <code>verifierSigner()</code>.
             </p>
           </div>
         </div>
       ) : null}
 
-      {/* Mode Switcher: Easy 1-Click Simulator vs. Advanced CLI / JSON */}
+      {/* Mode Switcher: Interactive Signer vs. CLI / Raw Envelope */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="inline-flex border border-[#141412]/25 bg-[#ECEAE3] p-1">
+        <div className="inline-flex border border-[#E2DFD7] bg-[#EFECE4] p-1 rounded-[2px]">
           <button
             type="button"
             onClick={() => setPageMode('easy')}
-            className={`px-3.5 py-2 font-mono text-[11px] uppercase tracking-wider inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
-              pageMode === 'easy'
-                ? 'bg-[#0D0E0D] text-[#B8F229] font-semibold'
-                : 'text-[#5F5E56] hover:text-[#141412]'
-            }`}
+            className={`px-3.5 py-2 font-mono text-[11px] uppercase tracking-wider inline-flex items-center gap-1.5 cursor-pointer transition-colors rounded-[2px] ${pageMode === 'easy'
+              ? 'bg-[#0D3B2E] text-[#D4F857] font-semibold'
+              : 'text-[#56595C] hover:text-[#0E1012]'
+              }`}
           >
             <Sparkles className="w-3.5 h-3.5" />
-            Easy Mode · 1-Click AI Simulator
+            Interactive Signer
           </button>
           <button
             type="button"
             onClick={() => setPageMode('advanced')}
-            className={`px-3.5 py-2 font-mono text-[11px] uppercase tracking-wider inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
-              pageMode === 'advanced'
-                ? 'bg-[#0D0E0D] text-[#B8F229] font-semibold'
-                : 'text-[#5F5E56] hover:text-[#141412]'
-            }`}
+            className={`px-3.5 py-2 font-mono text-[11px] uppercase tracking-wider inline-flex items-center gap-1.5 cursor-pointer transition-colors rounded-[2px] ${pageMode === 'advanced'
+              ? 'bg-[#0D3B2E] text-[#D4F857] font-semibold'
+              : 'text-[#56595C] hover:text-[#0E1012]'
+              }`}
           >
             <Terminal className="w-3.5 h-3.5" />
-            Advanced CLI / Raw JSON
+            CLI / Raw Envelope
           </button>
         </div>
-        <span className="font-mono text-[10px] text-[#5F5E56]">
-          Both modes use 100% real @noble/post-quantum ML-DSA-65 (3,309-byte signatures)
+        <span className="font-mono text-[10px] text-[#56595C]">
+          Real NIST FIPS 204 ML-DSA-65 (3,309-byte signatures)
         </span>
       </div>
 
@@ -604,17 +603,17 @@ export function PaymentsPage() {
         <div className="lg:col-span-7 space-y-5">
           {pageMode === 'easy' ? (
             <LedgerCard className="p-6 space-y-5">
-              <div className="space-y-1 pb-3 border-b border-[#141412]/10">
-                <div className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#2E4A00] font-semibold">
-                  Interactive Post-Quantum Demo (No Terminal Needed)
+              <div className="space-y-1 pb-3 border-b border-[#E2DFD7]">
+                <div className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#0D3B2E] font-semibold">
+                  Interactive Post-Quantum Payment Signer
                 </div>
-                <h2 className="font-display text-lg font-bold text-[#141412]">
-                  Simulate an AI Agent Payment — or Try Hacking It
+                <h2 className="font-display text-xl font-semibold text-[#0E1012]">
+                  Sign &amp; Verify an Agent Payment
                 </h2>
-                <p className="text-xs text-[#5F5E56]">
-                  Signs a real 3,309-byte ML-DSA-65 signature in your browser and sends it to the
-                  live PQC Verifier. Try tampering with the amount or replaying a payment to watch
-                  Qrygent block the attack live.
+                <p className="text-xs text-[#56595C] leading-relaxed">
+                  Signs a canonical payment instruction with a real 3,309-byte ML-DSA-65 signature
+                  and submits it to the live verification service. Run negative security checks
+                  below to confirm fail-closed tamper, signature, and replay protection.
                 </p>
               </div>
 
@@ -627,8 +626,8 @@ export function PaymentsPage() {
                     You need a registered ML-DSA-65 AI agent key in memory to click-sign payments.
                     Click below to generate a real keypair and register it with 1 free MetaMask
                     signature (or go to{' '}
-                    <Link to="/agents" className="underline text-[#141412] font-medium">
-                      03 · Agents
+                    <Link to="/app/agents" className="underline text-[#0D3B2E] font-medium">
+                      Agent ID Cards
                     </Link>
                     ).
                   </p>
@@ -784,17 +783,17 @@ export function PaymentsPage() {
                         className="py-2.5 px-3 border border-[#C81E3A] bg-[#C81E3A]/5 text-[#C81E3A] hover:bg-[#C81E3A] hover:text-white font-mono text-[10px] uppercase tracking-wider flex items-center justify-center gap-1.5 cursor-pointer transition-colors disabled:opacity-50"
                       >
                         <ShieldOff className="w-3.5 h-3.5 shrink-0" />
-                        Hack: Tamper Amount
+                        Test Tampered Amount
                       </button>
 
                       <button
                         type="button"
                         onClick={() => handleRunEasySimulation('corrupt-signature')}
                         disabled={verifyMutation.isPending}
-                        className="py-2.5 px-3 border border-[#C81E3A] bg-[#C81E3A]/5 text-[#C81E3A] hover:bg-[#C81E3A] hover:text-white font-mono text-[10px] uppercase tracking-wider flex items-center justify-center gap-1.5 cursor-pointer transition-colors disabled:opacity-50"
+                        className="py-2.5 px-3 border border-[#C92A2A] bg-[#C92A2A]/5 text-[#C92A2A] hover:bg-[#C92A2A] hover:text-white font-mono text-[10px] uppercase tracking-wider flex items-center justify-center gap-1.5 cursor-pointer transition-colors disabled:opacity-50"
                       >
                         <ShieldAlert className="w-3.5 h-3.5 shrink-0" />
-                        Hack: Corrupt Sig
+                        Test Invalid Sig
                       </button>
 
                       <button
@@ -803,13 +802,13 @@ export function PaymentsPage() {
                         disabled={verifyMutation.isPending || !lastSubmittedEnvelope}
                         title={
                           lastSubmittedEnvelope
-                            ? 'Resubmit the exact same signed payment envelope to test nonce replay defense'
-                            : 'Send a valid payment first, then click Replay to test nonce defense'
+                            ? 'Resubmit the exact same signed payment envelope to verify nonce replay protection'
+                            : 'Submit a valid payment first to verify nonce replay protection'
                         }
                         className="py-2.5 px-3 border border-[#B45309] bg-[#B45309]/5 text-[#B45309] hover:bg-[#B45309] hover:text-white font-mono text-[10px] uppercase tracking-wider flex items-center justify-center gap-1.5 cursor-pointer transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
                       >
                         <Repeat className="w-3.5 h-3.5 shrink-0" />
-                        Hack: Replay Same Tx
+                        Test Replay Block
                       </button>
                     </div>
                   </div>
@@ -861,10 +860,11 @@ export function PaymentsPage() {
               ) : null}
 
               {rejection ? (
-                <ErrorAlert
-                  title="Attack / Invalid Request Blocked by Layer 1 PQC Verifier"
+                <HumanizedVerdictCard
+                  error={rejection.message}
                   code={rejection.code}
-                  message={rejection.message}
+                  layer="PQC_VERIFIER"
+                  extraHexProof={envelopeText || undefined}
                 />
               ) : null}
             </LedgerCard>
@@ -896,13 +896,12 @@ export function PaymentsPage() {
                         key={tab.id}
                         type="button"
                         onClick={() => setCliMode(tab.id)}
-                        className={`px-2.5 py-1.5 border cursor-pointer transition-colors ${
-                          cliMode === tab.id
-                            ? tab.id === 'valid'
-                              ? 'bg-[#B8F229] text-[#0D0E0D] border-[#B8F229] font-semibold'
-                              : 'bg-[#C81E3A] text-white border-[#C81E3A] font-semibold'
-                            : 'bg-[#151714] text-[#9C9A91] border-[#262924] hover:text-[#F4F1EA]'
-                        }`}
+                        className={`px-2.5 py-1.5 border cursor-pointer transition-colors ${cliMode === tab.id
+                          ? tab.id === 'valid'
+                            ? 'bg-[#B8F229] text-[#0D0E0D] border-[#B8F229] font-semibold'
+                            : 'bg-[#C81E3A] text-white border-[#C81E3A] font-semibold'
+                          : 'bg-[#151714] text-[#9C9A91] border-[#262924] hover:text-[#F4F1EA]'
+                          }`}
                       >
                         {tab.label}
                       </button>
@@ -949,7 +948,7 @@ export function PaymentsPage() {
                     <FileCode2 className="w-4 h-4" />
                     Submit Signed ML-DSA-65 Envelope
                   </h2>
-                  <span className="font-mono text-[10px] text-[#5F5E56]">docs/API.md §4</span>
+                  <span className="font-mono text-[10px] text-[#56595C]">Protocol v1 · FIPS 204</span>
                 </div>
 
                 <form onSubmit={handleSubmitVerification} className="space-y-4" noValidate>
@@ -987,10 +986,11 @@ export function PaymentsPage() {
                   ) : null}
 
                   {rejection ? (
-                    <ErrorAlert
-                      title="Payment Request Rejected by PQC Verifier"
+                    <HumanizedVerdictCard
+                      error={rejection.message}
                       code={rejection.code}
-                      message={rejection.message}
+                      layer="PQC_VERIFIER"
+                      extraHexProof={envelopeText || undefined}
                     />
                   ) : null}
 
@@ -1090,12 +1090,11 @@ export function PaymentsPage() {
                 </dl>
 
                 {onChainError ? (
-                  <div className="p-3 bg-[#C81E3A]/15 border border-[#C81E3A]/50 text-[11px] text-[#fca5a5]">
-                    <div className="font-semibold uppercase mb-1">
-                      Layer 2 Smart Contract Reverted
-                    </div>
-                    <p className="break-words font-sans">{onChainError}</p>
-                  </div>
+                  <HumanizedVerdictCard
+                    error={onChainError}
+                    layer="SMART_CONTRACT"
+                    extraHexProof={verifiedReceipt.attestation.signature}
+                  />
                 ) : null}
 
                 {onChainTxHash ? (
@@ -1158,16 +1157,15 @@ export function PaymentsPage() {
                 </p>
               </div>
             ) : (
-              <div className="py-6 space-y-2.5 text-xs text-[#9C9A91]">
-                <p className="text-[#F4F1EA] font-medium">Ready to Test Real Post-Quantum Crypto</p>
+              <div className="py-6 space-y-2.5 text-xs text-[#98A09E]">
+                <p className="text-[#F4F3EE] font-medium">Awaiting Signed Payment Request</p>
                 <p className="leading-relaxed">
-                  Click <strong>Sign &amp; Verify Valid Payment</strong> or any of the{' '}
-                  <strong>Hack</strong> buttons on the left to watch real ML-DSA-65 verification
-                  happen live.
+                  Use <strong>Sign &amp; Verify Valid Payment</strong> or the negative security
+                  controls on the left to inspect real ML-DSA-65 verification live.
                 </p>
-                <p className="text-[11px] text-[#7D7B73] leading-relaxed">
-                  Qrygent never fakes a green badge: this panel only updates from real responses
-                  returned by <code>POST /v1/payments/verify</code>.
+                <p className="text-[11px] text-[#7F8885] leading-relaxed">
+                  Cryptographic receipts appear here only after live verification completes on{' '}
+                  <code>POST /v1/payments/verify</code>.
                 </p>
               </div>
             )}

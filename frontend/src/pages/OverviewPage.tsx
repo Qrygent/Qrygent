@@ -50,8 +50,8 @@ export function OverviewPage() {
   const health = healthQuery.data;
   const vaultReady = Boolean(
     envConfig.capabilities.hasVaultConfig &&
-      VAULT_CONTRACT_INTEGRATION.abiReady &&
-      vault?.status === 'ready',
+    VAULT_CONTRACT_INTEGRATION.abiReady &&
+    vault?.status === 'ready',
   );
   const verifierOnline = health?.status === 'healthy';
 
@@ -79,61 +79,96 @@ export function OverviewPage() {
   const agentCount = agentsQuery.data?.status === 'ready' ? agentsQuery.data.data.length : 0;
   const mandateCount = mandatesQuery.data?.status === 'ready' ? mandatesQuery.data.data.length : 0;
   const paymentCount = paymentsQuery.data?.status === 'ready' ? paymentsQuery.data.data.length : 0;
+  const hasVaultLiquidity = Boolean(vault?.status === 'ready' && vault.data.totalBalance > 0n);
 
-  const guidedSteps = [
+  const handleQuickConnect = () => {
+    const primary = wallet.connectors[0];
+    if (primary) {
+      wallet.connect({ connector: primary });
+    }
+  };
+
+  const liveSetupSteps = [
     {
       step: '01',
-      title: 'Connect Wallet',
+      title: 'Connect MetaMask to QDay Aevum (44005)',
       done: wallet.isSupportedChain,
       detail: wallet.isSupportedChain
-        ? `${truncateHex(wallet.address ?? '', 4, 4)} on Chain ${envConfig.chainId}`
-        : 'Connect MetaMask / Rabby on QDay Aevum (44005)',
-      to: '/settings',
-      cta: wallet.isSupportedChain ? 'Wallet Ready' : 'Connect',
+        ? `Connected as ${truncateHex(wallet.address ?? '', 6, 4)} on Chain ${envConfig.chainId}.`
+        : 'Connect your EVM wallet on QDay Aevum Testnet and claim free tQDAY & tUSD8 from the faucet.',
+      primaryAction: wallet.isSupportedChain ? null : (
+        <button
+          type="button"
+          onClick={handleQuickConnect}
+          disabled={wallet.isConnecting || wallet.connectors.length === 0}
+          className="px-3 py-1.5 bg-[#0D3B2E] text-[#D4F857] hover:bg-[#0A2E24] font-mono text-[10px] font-semibold uppercase tracking-wider cursor-pointer disabled:opacity-50 rounded-[2px]"
+        >
+          {wallet.isConnecting ? 'Connecting…' : 'Connect Wallet'}
+        </button>
+      ),
+      secondaryLink: (
+        <a
+          href="https://faucet.qday.info/en"
+          target="_blank"
+          rel="noreferrer"
+          className="inline-flex items-center gap-1 font-mono text-[10px] uppercase tracking-wider text-[#0D3B2E] hover:underline"
+        >
+          Claim tQDAY &amp; tUSD8 Faucet
+          <ExternalLink className="w-3 h-3" />
+        </a>
+      ),
     },
     {
       step: '02',
-      title: 'Fund Vault',
-      done: Boolean(vault?.status === 'ready' && vault.data.totalBalance > 0n),
+      title: 'Deposit tUSD8 & Create an AI Spending Rule',
+      done: hasVaultLiquidity && mandateCount > 0,
       detail:
         vault?.status === 'ready'
-          ? `${formatBaseUnits(vault.data.totalBalance, vault.data.tokenDecimals)} ${vault.data.tokenSymbol} inside vault`
-          : 'Deposit test tUSD8 tokens into QrygentVault',
-      to: '/vault',
-      cta: 'Open Vault',
+          ? `Vault holds ${formatBaseUnits(vault.data.totalBalance, vault.data.tokenDecimals)} ${vault.data.tokenSymbol} · ${mandateCount} active mandate(s) on-chain.`
+          : 'Deposit test tUSD8 into QrygentVault and configure your first AI spending mandate.',
+      primaryAction: (
+        <Link
+          to="/app/vault"
+          className="inline-flex items-center gap-1 font-mono text-[10px] uppercase tracking-wider font-semibold text-[#0D3B2E] hover:underline"
+        >
+          Open Vault &amp; Rules
+          <ArrowRight className="w-3 h-3" />
+        </Link>
+      ),
+      secondaryLink: (
+        <Link
+          to="/app/mandates"
+          className="inline-flex items-center gap-1 font-mono text-[10px] uppercase tracking-wider text-[#56595C] hover:text-[#0E1012] hover:underline"
+        >
+          Create Spending Rule
+        </Link>
+      ),
     },
     {
       step: '03',
-      title: 'Create AI Agent',
-      done: agentCount > 0,
-      detail:
-        agentCount > 0
-          ? `${agentCount} quantum-safe AI agent(s) registered`
-          : 'Create a real ML-DSA-65 agent key in 1 click (or CLI)',
-      to: '/agents',
-      cta: 'Open Agents',
-    },
-    {
-      step: '04',
-      title: 'Set Spending Rules',
-      done: mandateCount > 0,
-      detail:
-        mandateCount > 0
-          ? `${mandateCount} on-chain spending rule(s) active`
-          : 'Set allowed recipient, max per payment, total budget & expiry',
-      to: '/mandates',
-      cta: 'Open Mandates',
-    },
-    {
-      step: '05',
-      title: 'Test Payment & Hacks',
-      done: paymentCount > 0,
+      title: 'Inspect Signatures & Test Policy Violations',
+      done: paymentCount > 0 || agentCount > 0,
       detail:
         paymentCount > 0
-          ? `${paymentCount} payment(s) settled on-chain`
-          : 'Run 1-click real ML-DSA-65 payments & tamper/replay tests',
-      to: '/payments',
-      cta: 'Run Simulator',
+          ? `${paymentCount} payment(s) settled on-chain · ${agentCount} ML-DSA-65 agent key(s) registered.`
+          : 'Open Payment Inspector to run a 1-click real ML-DSA-65 payment and simulated tampering/replay attacks.',
+      primaryAction: (
+        <Link
+          to="/app/payments"
+          className="inline-flex items-center gap-1 font-mono text-[10px] uppercase tracking-wider font-semibold text-[#0D3B2E] hover:underline"
+        >
+          Open Payment Inspector
+          <ArrowRight className="w-3 h-3" />
+        </Link>
+      ),
+      secondaryLink: (
+        <Link
+          to="/app/agents"
+          className="inline-flex items-center gap-1 font-mono text-[10px] uppercase tracking-wider text-[#56595C] hover:text-[#0E1012] hover:underline"
+        >
+          Agent ID Cards ({agentCount})
+        </Link>
+      ),
     },
   ];
 
@@ -182,118 +217,68 @@ export function OverviewPage() {
         actions={
           <>
             <Link
-              to="/payments"
-              className="inline-flex items-center gap-1.5 px-4 py-2.5 border border-[#141412] bg-white text-xs font-mono uppercase tracking-wider text-[#141412] hover:bg-[#ECEAE3] transition-colors"
+              to="/app/payments"
+              className="inline-flex items-center gap-1.5 px-4 py-2.5 border border-[#E2DFD7] bg-white text-xs font-mono uppercase tracking-wider text-[#0E1012] hover:border-[#0E1012] transition-colors rounded-[2px]"
             >
-              Verify &amp; Execute Payment
+              Payment Inspector
               <ArrowUpRight className="w-3.5 h-3.5" />
             </Link>
             <Link
-              to="/mandates"
-              className="inline-flex items-center gap-1.5 px-4 py-2.5 bg-[#0D0E0D] text-[#B8F229] text-xs font-mono uppercase tracking-wider hover:bg-[#1a1c19] transition-colors"
+              to="/app/mandates"
+              className="inline-flex items-center gap-1.5 px-4 py-2.5 bg-[#0D3B2E] text-[#D4F857] text-xs font-mono font-semibold uppercase tracking-wider hover:bg-[#0A2E24] transition-colors rounded-[2px]"
             >
-              + Create Mandate
+              + Create Spending Rule
             </Link>
           </>
         }
       />
 
-      {/* Plain-English 30-Second Explainer */}
-      <LedgerCard className="p-5 sm:p-6 space-y-4">
+      {/* Interactive 3-Step Live Setup Bar */}
+      <section aria-label="Three-step live setup bar" className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <div className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#2E4A00] font-semibold">
-              In Plain English · 30-Second Guide
-            </div>
-            <h2 className="font-display text-lg font-bold text-[#141412] mt-0.5">
-              Think of Qrygent Like a Corporate Spending Card for Your AI Bot
-            </h2>
-          </div>
-          <Link
-            to="/agents"
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#0D0E0D] text-[#B8F229] font-mono text-[11px] uppercase tracking-wider hover:bg-[#1a1c19] transition-colors"
-          >
-            Try 1-Click AI Agent Demo
-            <ArrowRight className="w-3.5 h-3.5" />
-          </Link>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
-          <div className="p-3.5 bg-[#F7F5F0] border border-[#141412]/10 space-y-1">
-            <div className="font-mono text-[10px] uppercase text-[#5F5E56]">1 · Your Safe (Vault)</div>
-            <div className="font-semibold text-[#141412]">You hold the vault</div>
-            <p className="text-[11px] text-[#5F5E56] leading-relaxed">
-              Deposit test <code>tUSD8</code> into a smart contract safe. Your bot never gets your
-              wallet&apos;s private key.
-            </p>
-          </div>
-          <div className="p-3.5 bg-[#F7F5F0] border border-[#141412]/10 space-y-1">
-            <div className="font-mono text-[10px] uppercase text-[#5F5E56]">2 · Your AI Bot</div>
-            <div className="font-semibold text-[#141412]">Quantum-safe ID badge</div>
-            <p className="text-[11px] text-[#5F5E56] leading-relaxed">
-              Each bot signs payment requests with its own real <strong>ML-DSA-65</strong>{' '}
-              post-quantum keypair.
-            </p>
-          </div>
-          <div className="p-3.5 bg-[#F7F5F0] border border-[#141412]/10 space-y-1">
-            <div className="font-mono text-[10px] uppercase text-[#5F5E56]">3 · Spending Rules</div>
-            <div className="font-semibold text-[#141412]">Strict on-chain limits</div>
-            <p className="text-[11px] text-[#5F5E56] leading-relaxed">
-              Lock who the bot can pay, max per purchase, total budget, expiry date, and instant
-              kill-switch revocation.
-            </p>
-          </div>
-          <div className="p-3.5 bg-[#F7F5F0] border border-[#141412]/10 space-y-1">
-            <div className="font-mono text-[10px] uppercase text-[#5F5E56]">4 · Double-Lock Check</div>
-            <div className="font-semibold text-[#141412]">Tampering blocked live</div>
-            <p className="text-[11px] text-[#5F5E56] leading-relaxed">
-              Every payment passes off-chain quantum signature verification <em>and</em> independent
-              smart contract checks.
-            </p>
-          </div>
-        </div>
-      </LedgerCard>
-
-      {/* Interactive 5-Step Guided Flow */}
-      <section aria-label="Five-step guided workflow" className="space-y-2.5">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="font-mono text-[11px] uppercase tracking-[0.12em] text-[#5F5E56]">
-            How Qrygent Works — Follow Steps 01 → 05
+          <span className="font-mono text-[11px] uppercase tracking-[0.14em] text-[#0D3B2E] font-semibold">
+            3-Step Live Setup Bar · Real QDay Aevum State
           </span>
-          <span className="font-mono text-[10px] text-[#5F5E56]">
-            Every indicator below reflects live blockchain &amp; verifier state
+          <span className="font-mono text-[10px] text-[#56595C]">
+            Updates live from connected MetaMask, QrygentVault &amp; PQC Verifier
           </span>
         </div>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
-          {guidedSteps.map((s) => (
-            <Link
+
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+          {liveSetupSteps.map((s) => (
+            <div
               key={s.step}
-              to={s.to}
-              className={`group p-4 border rounded-[2px] flex flex-col justify-between gap-3 transition-colors ${
-                s.done
-                  ? 'bg-[#FFFFFF] border-[#2E4A00]/35 hover:border-[#2E4A00]'
-                  : 'bg-[#FFFFFF] border-[#141412]/15 hover:border-[#141412]'
-              }`}
+              className={`p-5 bg-[#FFFFFF] border rounded-[2px] flex flex-col justify-between gap-4 transition-colors ${s.done ? 'border-[#0D3B2E]/40' : 'border-[#E2DFD7]'
+                }`}
             >
-              <div className="space-y-1.5">
-                <div className="flex items-center justify-between font-mono text-[10px]">
-                  <span className={s.done ? 'text-[#2E4A00] font-semibold' : 'text-[#5F5E56]'}>
+              <div className="space-y-2">
+                <div className="flex items-center justify-between font-mono text-[10px] uppercase tracking-wider">
+                  <span className={s.done ? 'text-[#0D3B2E] font-semibold' : 'text-[#56595C]'}>
                     STEP {s.step}
                   </span>
                   {s.done ? (
-                    <CheckCircle2 className="w-3.5 h-3.5 text-[#2E4A00]" />
+                    <span className="inline-flex items-center gap-1 text-[#0D3B2E] font-semibold">
+                      <CheckCircle2 className="w-3.5 h-3.5" />
+                      Ready
+                    </span>
                   ) : (
-                    <CircleDashed className="w-3.5 h-3.5 text-[#5F5E56]" />
+                    <span className="inline-flex items-center gap-1 text-[#56595C]">
+                      <CircleDashed className="w-3.5 h-3.5" />
+                      Action Needed
+                    </span>
                   )}
                 </div>
-                <div className="text-xs font-semibold text-[#141412]">{s.title}</div>
-                <p className="text-[11px] text-[#5F5E56] leading-snug">{s.detail}</p>
+                <h2 className="font-display text-lg font-semibold text-[#0E1012] leading-snug">
+                  {s.title}
+                </h2>
+                <p className="text-xs text-[#56595C] leading-relaxed">{s.detail}</p>
               </div>
-              <div className="font-mono text-[10px] uppercase tracking-wider text-[#141412] inline-flex items-center gap-1 group-hover:underline">
-                {s.cta}
-                <ArrowRight className="w-3 h-3" />
+
+              <div className="pt-3 border-t border-[#E2DFD7] flex flex-wrap items-center justify-between gap-2">
+                {s.primaryAction}
+                {s.secondaryLink}
               </div>
-            </Link>
+            </div>
           ))}
         </div>
       </section>
@@ -342,10 +327,10 @@ export function OverviewPage() {
                     <span className="font-mono text-4xl font-light text-[#141412]/35">—</span>
                     <ZoneBadge tone="warning">Vault Contract Unconfigured</ZoneBadge>
                   </div>
-                  <p className="text-[11px] text-[#5F5E56]">
+                  <p className="text-[11px] text-[#56595C]">
                     Configure verified testnet addresses in{' '}
-                    <Link to="/settings" className="underline text-[#141412]">
-                      Settings
+                    <Link to="/app/settings" className="underline text-[#0E1012]">
+                      System Diagnostics
                     </Link>
                     .
                   </p>
@@ -360,8 +345,8 @@ export function OverviewPage() {
                 In Your Connected Wallet
               </div>
               {wallet.tokenBalance.enabled &&
-              wallet.tokenBalance.rawBalance !== undefined &&
-              wallet.tokenBalance.decimals !== undefined ? (
+                wallet.tokenBalance.rawBalance !== undefined &&
+                wallet.tokenBalance.decimals !== undefined ? (
                 <>
                   <div className="flex items-baseline gap-2.5">
                     <span className="font-mono text-4xl font-light tracking-tight text-[#141412] tabular-nums">
@@ -382,8 +367,8 @@ export function OverviewPage() {
                         : '—'}
                     </strong>{' '}
                     · Go to{' '}
-                    <Link to="/vault" className="underline text-[#141412] font-medium">
-                      02 · Vault
+                    <Link to="/app/vault" className="underline text-[#0D3B2E] font-medium">
+                      Vault &amp; Spending Rules
                     </Link>{' '}
                     to deposit.
                   </p>
@@ -439,8 +424,8 @@ export function OverviewPage() {
               Live Integration Readiness
             </span>
             <Link
-              to="/settings"
-              className="font-mono text-[10px] uppercase text-[#9C9A91] hover:text-[#F4F1EA] underline"
+              to="/app/settings"
+              className="font-mono text-[10px] uppercase text-[#98A09E] hover:text-[#F4F3EE] underline"
             >
               Diagnostics
             </Link>
@@ -464,9 +449,9 @@ export function OverviewPage() {
             ))}
           </ul>
 
-          <div className="pt-2 border-t border-[#262924] font-mono text-[10px] text-[#9C9A91] flex items-center justify-between">
-            <span>ZERO SILENT MOCKING ENFORCED</span>
-            <span className="text-[#B8F229]">FAIL-CLOSED</span>
+          <div className="pt-2 border-t border-[#23292B] font-mono text-[10px] text-[#98A09E] flex items-center justify-between">
+            <span>LIVE ON-CHAIN TELEMETRY</span>
+            <span className="text-[#D4F857]">FAIL-CLOSED</span>
           </div>
         </PqcDarkCard>
       </section>
@@ -532,8 +517,8 @@ export function OverviewPage() {
             <h2 className="font-mono text-xs uppercase tracking-widest text-[#141412] font-semibold">
               Recent Payments
             </h2>
-            <Link to="/payments" className="font-mono text-[11px] underline text-[#5F5E56]">
-              Open Payment Activity
+            <Link to="/app/payments" className="font-mono text-[11px] underline text-[#56595C]">
+              Open Payment Inspector
             </Link>
           </div>
           {paymentsQuery.data?.status === 'ready' ? (
@@ -589,8 +574,8 @@ export function OverviewPage() {
             <h2 className="font-mono text-xs uppercase tracking-widest text-[#141412] font-semibold">
               Recent Security Events
             </h2>
-            <Link to="/security" className="font-mono text-[11px] underline text-[#5F5E56]">
-              Open Security Monitor
+            <Link to="/app/security" className="font-mono text-[11px] underline text-[#56595C]">
+              Open Security &amp; Benchmarks
             </Link>
           </div>
           {verifierEvents.data?.status === 'ready' && verifierEvents.data.data.length > 0 ? (
@@ -636,13 +621,12 @@ export function OverviewPage() {
             contractEvents.data?.status === 'unconfigured' ? (
             <UnavailableIntegrationCard
               compact
-              title="Security Event Feeds Pending Live Services"
-              reason="Qrygent separates off-chain PQC verifier rejections from on-chain smart contract reverts. Start pqc-service for Layer 1 events and configure Vault env for Layer 2 events."
+              title="Security Event Feeds Offline"
+              reason="Connect the Qrygent verification service and QDay Aevum vault configuration to stream off-chain ML-DSA-65 rejections and on-chain mandate events."
               missing={[
-                'Running pqc-service at VITE_PQC_SERVICE_BASE_URL (Layer 1)',
-                'Configured Vault contract env vars (Layer 2)',
+                'Active verification service endpoint (Layer 1)',
+                'Configured QrygentVault contract network (Layer 2)',
               ]}
-              owner="Shared (Product/PQC + Smart Contract Lead)"
             />
           ) : null}
         </div>

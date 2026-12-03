@@ -1,4 +1,10 @@
-import { createPublicClient, http, type Address, type Hex } from 'viem';
+import {
+  createPublicClient,
+  decodeEventLog,
+  http,
+  type Address,
+  type Hex,
+} from 'viem';
 import { targetChain } from '../../config/chain';
 import { envConfig } from '../../config/env';
 import type {
@@ -12,6 +18,14 @@ import { ERC20_ABI } from './erc20';
 import { QRYGENT_VAULT_ABI } from './qrygentVaultAbi';
 
 export { QRYGENT_VAULT_ABI };
+
+/**
+ * QDay Aevum RPC enforces a strict 1,000-block max range per eth_getLogs call.
+ * We query Blockscout's Explorer Logs API first (full history from block 0 in 1 call),
+ * and fall back to safe 950-block RPC chunks if the Explorer API is unavailable.
+ */
+const MAX_RPC_LOG_BLOCK_RANGE = 950n;
+const FALLBACK_RPC_CHUNK_COUNT = 10;
 
 export const VAULT_CONTRACT_INTEGRATION = {
   abiReady: true,
@@ -36,6 +50,28 @@ export interface VaultSummaryData {
   activeMandateCount: number;
   ownerAddress?: Address;
   verifierSigner?: string;
+}
+
+interface DecodedVaultEvent {
+  eventName: string;
+  args: Record<string, unknown>;
+  transactionHash?: Hex;
+  logIndex: number;
+  timestamp: number;
+}
+
+interface ExplorerLogItem {
+  data?: string;
+  topics?: Array<string | null>;
+  transactionHash?: string;
+  logIndex?: string;
+  timeStamp?: string;
+}
+
+interface ExplorerLogsResponse {
+  status?: string;
+  message?: string;
+  result?: ExplorerLogItem[] | string;
 }
 
 export function getVaultContractBlocker(): {
@@ -70,6 +106,148 @@ function getPublicClient() {
     chain: targetChain,
     transport: http(envConfig.rpcUrl),
   });
+}
+
+function parseHexOrDecNumber(value: string | undefined, fallback: number): number {
+  if (!value) return fallback;
+  try {
+    return Number(BigInt(value));
+  } catch {
+    return fallback;
+  }
+}
+
+function tryDecodeVaultLog(
+  data: Hex,
+  topics: Array<string | null | undefined>,
+  meta: { transactionHash?: Hex; logIndex: number; timestamp: number },
+): DecodedVaultEvent | null {
+  const cleanTopics = topics.filter(
+    (t): t is Hex => typeof t === 'string' && t.startsWith('0x'),
+  );
+  if (cleanTopics.length === 0) return null;
+
+  try {
+    const decoded = decodeEventLog({
+      abi: QRYGENT_VAULT_ABI,
+      data,
+      topics: cleanTopics as [Hex, ...Hex[]],
+      strict: false,
+    });
+    return {
+      eventName: decoded.eventName,
+      args: (decoded.args ?? {}) as Record<string, unknown>,
+      transactionHash: meta.transactionHash,
+      logIndex: meta.logIndex,
+      timestamp: meta.timestamp,
+    };
+  } catch {
+    // Skip events outside QRYGENT_VAULT_ABI (e.g. OpenZeppelin OwnershipTransferred)
+    return null;
+  }
+}
+
+/**
+ * Primary log reader: Blockscout / Etherscan-compatible Explorer API.
+ * Fetches complete contract event history from block 0 in 1 call (bypasses RPC 1,000-block cap).
+ */
+async function fetchVaultEventsFromExplorer(
+  vaultAddress: Address,
+): Promise<DecodedVaultEvent[] | null> {
+  if (!envConfig.explorerUrl) return null;
+
+  const url = `${envConfig.explorerUrl}/api?module=logs&action=getLogs&address=${vaultAddress}&fromBlock=0&toBlock=latest`;
+  try {
+    const res = await fetch(url, { headers: { accept: 'application/json' } });
+    if (!res.ok) return null;
+    const payload = (await res.json()) as ExplorerLogsResponse;
+
+    // Blockscout returns result: [] with message: "No records found" when empty
+    if (!Array.isArray(payload.result)) {
+      return null;
+    }
+
+    const nowSec = Math.floor(Date.now() / 1000);
+    const decodedEvents: DecodedVaultEvent[] = [];
+
+    for (const raw of payload.result) {
+      const data = (raw.data && raw.data.startsWith('0x') ? raw.data : '0x') as Hex;
+      const decoded = tryDecodeVaultLog(data, raw.topics ?? [], {
+        transactionHash:
+          raw.transactionHash && raw.transactionHash.startsWith('0x')
+            ? (raw.transactionHash as Hex)
+            : undefined,
+        logIndex: parseHexOrDecNumber(raw.logIndex, 0),
+        timestamp: parseHexOrDecNumber(raw.timeStamp, nowSec),
+      });
+      if (decoded) {
+        decodedEvents.push(decoded);
+      }
+    }
+
+    return decodedEvents;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Fallback log reader: Safe chunked eth_getLogs strictly <= 950 blocks per request.
+ */
+async function fetchVaultEventsChunkedRpc(
+  client: NonNullable<ReturnType<typeof getPublicClient>>,
+  vaultAddress: Address,
+): Promise<DecodedVaultEvent[]> {
+  const latestBlock = await client.getBlockNumber();
+  const windows: Array<{ fromBlock: bigint; toBlock: bigint }> = [];
+
+  let cursor = latestBlock;
+  for (let i = 0; i < FALLBACK_RPC_CHUNK_COUNT && cursor >= 0n; i++) {
+    const fromBlock =
+      cursor > MAX_RPC_LOG_BLOCK_RANGE ? cursor - MAX_RPC_LOG_BLOCK_RANGE : 0n;
+    windows.push({ fromBlock, toBlock: cursor });
+    if (fromBlock === 0n) break;
+    cursor = fromBlock - 1n;
+  }
+
+  const chunkResults = await Promise.all(
+    windows.reverse().map(({ fromBlock, toBlock }) =>
+      client.getLogs({
+        address: vaultAddress,
+        fromBlock,
+        toBlock,
+      }),
+    ),
+  );
+
+  const nowSec = Math.floor(Date.now() / 1000);
+  const decodedEvents: DecodedVaultEvent[] = [];
+
+  for (const chunk of chunkResults) {
+    for (const log of chunk) {
+      const decoded = tryDecodeVaultLog(log.data, log.topics, {
+        transactionHash: log.transactionHash ?? undefined,
+        logIndex: Number(log.logIndex ?? 0),
+        timestamp: nowSec,
+      });
+      if (decoded) {
+        decodedEvents.push(decoded);
+      }
+    }
+  }
+
+  return decodedEvents;
+}
+
+async function fetchAllVaultEvents(
+  client: NonNullable<ReturnType<typeof getPublicClient>>,
+  vaultAddress: Address,
+): Promise<DecodedVaultEvent[]> {
+  const fromExplorer = await fetchVaultEventsFromExplorer(vaultAddress);
+  if (fromExplorer !== null) {
+    return fromExplorer;
+  }
+  return fetchVaultEventsChunkedRpc(client, vaultAddress);
 }
 
 async function readTokenMeta(
@@ -153,31 +331,23 @@ export async function fetchOnChainMandates(): Promise<ServiceResult<MandateRecor
   }
 
   try {
-    const [ownerAddr, meta, createdLogs, recipientLogs] = await Promise.all([
+    const [ownerAddr, meta, allEvents] = await Promise.all([
       client.readContract({
         abi: QRYGENT_VAULT_ABI,
         address: envConfig.vaultAddress,
         functionName: 'owner',
       }),
       readTokenMeta(client, envConfig.tokenAddress),
-      client.getContractEvents({
-        address: envConfig.vaultAddress,
-        abi: QRYGENT_VAULT_ABI,
-        eventName: 'MandateCreated',
-        fromBlock: 0n,
-      }),
-      client.getContractEvents({
-        address: envConfig.vaultAddress,
-        abi: QRYGENT_VAULT_ABI,
-        eventName: 'MandateRecipientUpdated',
-        fromBlock: 0n,
-      }),
+      fetchAllVaultEvents(client, envConfig.vaultAddress),
     ]);
+
+    const createdLogs = allEvents.filter((e) => e.eventName === 'MandateCreated');
+    const recipientLogs = allEvents.filter((e) => e.eventName === 'MandateRecipientUpdated');
 
     const recipientsByMandate = new Map<string, Set<Address>>();
     for (const log of recipientLogs) {
-      const mId = log.args.mandateId;
-      const recipient = log.args.recipient;
+      const mId = log.args.mandateId as string | undefined;
+      const recipient = log.args.recipient as Address | undefined;
       if (!mId || !recipient) continue;
       const set = recipientsByMandate.get(mId) ?? new Set<Address>();
       if (log.args.allowed) {
@@ -237,14 +407,9 @@ export async function fetchOnChainPayments(): Promise<ServiceResult<PaymentRecor
   }
 
   try {
-    const [meta, logs, verifierSigner] = await Promise.all([
+    const [meta, allEvents, verifierSigner] = await Promise.all([
       readTokenMeta(client, envConfig.tokenAddress),
-      client.getContractEvents({
-        address: envConfig.vaultAddress,
-        abi: QRYGENT_VAULT_ABI,
-        eventName: 'PaymentExecuted',
-        fromBlock: 0n,
-      }),
+      fetchAllVaultEvents(client, envConfig.vaultAddress),
       client.readContract({
         abi: QRYGENT_VAULT_ABI,
         address: envConfig.vaultAddress,
@@ -252,24 +417,27 @@ export async function fetchOnChainPayments(): Promise<ServiceResult<PaymentRecor
       }),
     ]);
 
-    const records: PaymentRecord[] = logs
+    const paymentLogs = allEvents.filter((e) => e.eventName === 'PaymentExecuted');
+
+    const records: PaymentRecord[] = paymentLogs
       .map((log) => ({
-        id: `${log.transactionHash ?? '0x'}-${log.logIndex ?? 0}`,
-        mandateId: log.args.mandateId ?? '0x',
-        agentId: log.args.agentId ?? '0x',
-        keyId: log.args.keyId ?? '0x',
-        token: (log.args.token ?? envConfig.tokenAddress!) as Address,
+        id: `${log.transactionHash ?? '0x'}-${log.logIndex}`,
+        mandateId: (log.args.mandateId as string | undefined) ?? '0x',
+        agentId: (log.args.agentId as string | undefined) ?? '0x',
+        keyId: (log.args.keyId as string | undefined) ?? '0x',
+        token: ((log.args.token as Address | undefined) ?? envConfig.tokenAddress!) as Address,
         tokenSymbol: meta.symbol,
         tokenDecimals: meta.decimals,
-        recipient: (log.args.recipient ?? '0x0000000000000000000000000000000000000000') as Address,
-        amount: log.args.amount ?? 0n,
-        nonce: log.args.nonce ?? '0x',
-        timestamp: Math.floor(Date.now() / 1000),
+        recipient: ((log.args.recipient as Address | undefined) ??
+          '0x0000000000000000000000000000000000000000') as Address,
+        amount: (log.args.amount as bigint | undefined) ?? 0n,
+        nonce: (log.args.nonce as string | undefined) ?? '0x',
+        timestamp: log.timestamp,
         algorithm: 'ML-DSA-65' as const,
         pqcVerificationStatus: 'verified' as const,
         eip712Verifier: verifierSigner,
         executionStatus: 'settled' as const,
-        txHash: log.transactionHash ?? undefined,
+        txHash: log.transactionHash,
       }))
       .reverse();
 
@@ -289,60 +457,43 @@ export async function fetchOnChainSecurityEvents(): Promise<ServiceResult<Securi
   }
 
   try {
-    const [revokedLogs, verifierLogs, paymentLogs] = await Promise.all([
-      client.getContractEvents({
-        address: envConfig.vaultAddress,
-        abi: QRYGENT_VAULT_ABI,
-        eventName: 'MandateRevoked',
-        fromBlock: 0n,
-      }),
-      client.getContractEvents({
-        address: envConfig.vaultAddress,
-        abi: QRYGENT_VAULT_ABI,
-        eventName: 'VerifierSignerUpdated',
-        fromBlock: 0n,
-      }),
-      client.getContractEvents({
-        address: envConfig.vaultAddress,
-        abi: QRYGENT_VAULT_ABI,
-        eventName: 'PaymentExecuted',
-        fromBlock: 0n,
-      }),
-    ]);
+    const allEvents = await fetchAllVaultEvents(client, envConfig.vaultAddress);
+    const revokedLogs = allEvents.filter((e) => e.eventName === 'MandateRevoked');
+    const verifierLogs = allEvents.filter((e) => e.eventName === 'VerifierSignerUpdated');
+    const paymentLogs = allEvents.filter((e) => e.eventName === 'PaymentExecuted');
 
-    const now = Math.floor(Date.now() / 1000);
     const events: SecurityEvent[] = [
       ...revokedLogs.map((l) => ({
-        id: `sc-rev-${l.transactionHash}-${l.logIndex}`,
-        timestamp: now,
+        id: `sc-rev-${l.transactionHash ?? '0x'}-${l.logIndex}`,
+        timestamp: l.timestamp,
         layer: 'SMART_CONTRACT' as const,
         code: 'MANDATE_REVOKED',
-        summary: `Mandate ${String(l.args.mandateId).slice(0, 12)}… revoked on-chain.`,
-        mandateId: l.args.mandateId,
-        txHash: l.transactionHash ?? undefined,
+        summary: `Mandate ${String(l.args.mandateId ?? '').slice(0, 12)}… revoked on-chain.`,
+        mandateId: l.args.mandateId as string | undefined,
+        txHash: l.transactionHash,
         severity: 'high' as const,
       })),
       ...verifierLogs.map((l) => ({
-        id: `sc-ver-${l.transactionHash}-${l.logIndex}`,
-        timestamp: now,
+        id: `sc-ver-${l.transactionHash ?? '0x'}-${l.logIndex}`,
+        timestamp: l.timestamp,
         layer: 'SMART_CONTRACT' as const,
         code: 'VERIFIER_UPDATED',
-        summary: `Authorized EIP-712 verifier rotated to ${l.args.newVerifier}.`,
-        txHash: l.transactionHash ?? undefined,
+        summary: `Authorized EIP-712 verifier rotated to ${String(l.args.newVerifier ?? '')}.`,
+        txHash: l.transactionHash,
         severity: 'medium' as const,
       })),
       ...paymentLogs.map((l) => ({
-        id: `sc-pay-${l.transactionHash}-${l.logIndex}`,
-        timestamp: now,
+        id: `sc-pay-${l.transactionHash ?? '0x'}-${l.logIndex}`,
+        timestamp: l.timestamp,
         layer: 'SMART_CONTRACT' as const,
         code: 'PAYMENT_EXECUTED',
-        summary: `On-chain mandate enforcement passed and transferred ${l.args.amount?.toString() ?? '0'} base units.`,
-        agentId: l.args.agentId,
-        mandateId: l.args.mandateId,
-        txHash: l.transactionHash ?? undefined,
+        summary: `On-chain mandate enforcement passed and transferred ${String(l.args.amount ?? '0')} base units.`,
+        agentId: l.args.agentId as string | undefined,
+        mandateId: l.args.mandateId as string | undefined,
+        txHash: l.transactionHash,
         severity: 'info' as const,
       })),
-    ];
+    ].sort((a, b) => b.timestamp - a.timestamp);
 
     return { status: 'ready', data: events };
   } catch (err) {

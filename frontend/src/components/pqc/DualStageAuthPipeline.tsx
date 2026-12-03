@@ -28,9 +28,8 @@ function StageIcon({ state, dark }: { state: StageState; dark?: boolean }) {
   if (state === 'verified') {
     return (
       <span
-        className={`w-5 h-5 rounded-full flex items-center justify-center shrink-0 ${
-          dark ? 'bg-[#B8F229] text-[#0D0E0D]' : 'bg-[#2E4A00] text-white'
-        }`}
+        className={`w-5 h-5 rounded-full flex items-center justify-center shrink-0 ${dark ? 'bg-[#B8F229] text-[#0D0E0D]' : 'bg-[#2E4A00] text-white'
+          }`}
       >
         <Check className="w-3 h-3" />
       </span>
@@ -46,9 +45,8 @@ function StageIcon({ state, dark }: { state: StageState; dark?: boolean }) {
   if (state === 'active') {
     return (
       <span
-        className={`w-5 h-5 rounded-full flex items-center justify-center shrink-0 animate-pulse ${
-          dark ? 'bg-[#B8F229]/25 text-[#B8F229]' : 'bg-[#2B59C3]/20 text-[#2B59C3]'
-        }`}
+        className={`w-5 h-5 rounded-full flex items-center justify-center shrink-0 animate-pulse ${dark ? 'bg-[#B8F229]/25 text-[#B8F229]' : 'bg-[#2B59C3]/20 text-[#2B59C3]'
+          }`}
       >
         <Clock className="w-3 h-3" />
       </span>
@@ -57,9 +55,8 @@ function StageIcon({ state, dark }: { state: StageState; dark?: boolean }) {
   if (state === 'unavailable') {
     return (
       <span
-        className={`w-5 h-5 rounded-full flex items-center justify-center shrink-0 border ${
-          dark ? 'border-[#383B35] text-[#6E6C64]' : 'border-[#141412]/20 text-[#8D8B82]'
-        }`}
+        className={`w-5 h-5 rounded-full flex items-center justify-center shrink-0 border ${dark ? 'border-[#383B35] text-[#6E6C64]' : 'border-[#141412]/20 text-[#8D8B82]'
+          }`}
       >
         <Slash className="w-2.5 h-2.5" />
       </span>
@@ -67,9 +64,8 @@ function StageIcon({ state, dark }: { state: StageState; dark?: boolean }) {
   }
   return (
     <span
-      className={`w-5 h-5 rounded-full border shrink-0 ${
-        dark ? 'border-[#383B35]' : 'border-[#141412]/25'
-      }`}
+      className={`w-5 h-5 rounded-full border shrink-0 ${dark ? 'border-[#383B35]' : 'border-[#141412]/25'
+        }`}
     />
   );
 }
@@ -93,16 +89,14 @@ function StageRow({
       <div className="min-w-0 flex-1">
         <div className="flex items-center justify-between gap-2">
           <span
-            className={`text-xs font-medium ${
-              dark ? 'text-[#F4F1EA]' : 'text-[#141412]'
-            }`}
+            className={`text-xs font-medium ${dark ? 'text-[#F4F1EA]' : 'text-[#141412]'
+              }`}
           >
             <span className="font-mono opacity-60 mr-1.5">{num}</span>
             {title}
           </span>
           <span
-            className={`font-mono text-[10px] uppercase ${
-              state === 'verified'
+            className={`font-mono text-[10px] uppercase ${state === 'verified'
                 ? dark
                   ? 'text-[#B8F229]'
                   : 'text-[#2E4A00]'
@@ -115,7 +109,7 @@ function StageRow({
                     : dark
                       ? 'text-[#9C9A91]'
                       : 'text-[#5F5E56]'
-            }`}
+              }`}
           >
             {state}
           </span>
@@ -149,17 +143,17 @@ export function DualStageAuthPipeline({
         {state.summaryNote ? <ZoneBadge tone="neutral">{state.summaryNote}</ZoneBadge> : null}
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 border border-[#141412]/20 rounded-[2px] overflow-hidden">
-        {/* ZONE I: OFF-CHAIN PQC (VOID INK) */}
-        <div className="lg:col-span-5 bg-[#0D0E0D] text-[#F4F1EA] bg-pqc-grid p-5 flex flex-col justify-between gap-3">
-          <div className="flex items-center justify-between gap-2 pb-2 border-b border-[#262924]">
-            <span className="font-mono text-[10px] uppercase tracking-widest text-[#B8F229]">
+      <div className="grid grid-cols-1 lg:grid-cols-12 border border-[#E2DFD7] rounded-[2px] overflow-hidden">
+        {/* ZONE I: OFF-CHAIN PQC (DEEP OBSIDIAN) */}
+        <div className="lg:col-span-5 bg-[#0B0D0E] text-[#F4F3EE] bg-pqc-grid p-5 flex flex-col justify-between gap-3">
+          <div className="flex items-center justify-between gap-2 pb-2 border-b border-[#23292B]">
+            <span className="font-mono text-[10px] uppercase tracking-widest text-[#D4F857]">
               Zone I · Off-Chain PQC
             </span>
-            <span className="font-mono text-[10px] text-[#9C9A91]">ML-DSA-65 (FIPS 204)</span>
+            <span className="font-mono text-[10px] text-[#98A09E]">ML-DSA-65 (FIPS 204)</span>
           </div>
 
-          <div className="divide-y divide-[#262924]">
+          <div className="divide-y divide-[#23292B]">
             <StageRow
               num="01"
               title="Canonical Payment Request"
@@ -193,11 +187,11 @@ export function DualStageAuthPipeline({
           </div>
         </div>
 
-        {/* ZONE II: VERIFIER BRIDGE (BRIDGE COBALT) */}
-        <div className="lg:col-span-3 bg-[#2B59C3] text-white p-5 flex flex-col justify-between gap-4 border-y lg:border-y-0 lg:border-x border-[#141412]/20">
+        {/* ZONE II: VERIFIER BRIDGE (SIGNAL FOREST) */}
+        <div className="lg:col-span-3 bg-[#0D3B2E] text-[#F4F3EE] p-5 flex flex-col justify-between gap-4 border-y lg:border-y-0 lg:border-x border-[#23292B]">
           <div className="space-y-3">
-            <div className="flex items-center justify-between gap-2 pb-2 border-b border-white/20">
-              <span className="font-mono text-[10px] uppercase tracking-widest text-white/90">
+            <div className="flex items-center justify-between gap-2 pb-2 border-b border-white/15">
+              <span className="font-mono text-[10px] uppercase tracking-widest text-[#D4F857]">
                 Zone II · Bridge
               </span>
               <span className="font-mono text-[10px] text-white/75">ECDSA</span>
@@ -206,7 +200,7 @@ export function DualStageAuthPipeline({
             <div className="space-y-1.5">
               <div className="flex items-center justify-between">
                 <span className="font-mono text-xs font-semibold">05 · EIP-712 Attestation</span>
-                <span className="font-mono text-[10px] uppercase px-2 py-0.5 bg-white/15 rounded-full">
+                <span className="font-mono text-[10px] uppercase px-2 py-0.5 bg-[#D4F857]/15 text-[#D4F857] rounded-full">
                   {state.stage5Eip712Attestation}
                 </span>
               </div>
@@ -217,22 +211,22 @@ export function DualStageAuthPipeline({
             </div>
           </div>
 
-          <div className="pt-3 border-t border-white/20 text-[11px] text-white/85 leading-snug">
+          <div className="pt-3 border-t border-white/15 text-[11px] text-white/80 leading-snug">
             <strong className="text-white">Trust Assumption:</strong> Verifier key is scoped solely
             to payment attestations and cannot withdraw funds or alter mandates.
           </div>
         </div>
 
-        {/* ZONE III: ON-CHAIN VAULT ENFORCEMENT (WARM BONE / CHALK) */}
-        <div className="lg:col-span-4 bg-[#FFFFFF] text-[#141412] p-5 flex flex-col justify-between gap-3">
-          <div className="flex items-center justify-between gap-2 pb-2 border-b border-[#141412]/15">
-            <span className="font-mono text-[10px] uppercase tracking-widest text-[#2E4A00] font-semibold">
+        {/* ZONE III: ON-CHAIN VAULT ENFORCEMENT (ARCHIVAL PAPER) */}
+        <div className="lg:col-span-4 bg-[#FFFFFF] text-[#0E1012] p-5 flex flex-col justify-between gap-3">
+          <div className="flex items-center justify-between gap-2 pb-2 border-b border-[#E2DFD7]">
+            <span className="font-mono text-[10px] uppercase tracking-widest text-[#0D3B2E] font-semibold">
               Zone III · On-Chain Vault
             </span>
-            <span className="font-mono text-[10px] text-[#5F5E56]">Solidity EVM</span>
+            <span className="font-mono text-[10px] text-[#56595C]">Solidity EVM</span>
           </div>
 
-          <div className="divide-y divide-[#141412]/10">
+          <div className="divide-y divide-[#E2DFD7]">
             <StageRow
               num="06"
               title="Independent Mandate Enforcement"
