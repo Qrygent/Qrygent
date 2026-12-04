@@ -1,15 +1,22 @@
 import { useState, type FormEvent } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { ArrowDownLeft, ArrowUpRight, CheckCircle2, ExternalLink, Lock } from 'lucide-react';
-import type { Hex } from 'viem';
+import { ArrowDownLeft, ArrowUpRight, CheckCircle2, ExternalLink, Lock, Plus, ShieldCheck } from 'lucide-react';
+import { decodeEventLog, getAddress, isAddress, type Address, type Hex } from 'viem';
 import { usePublicClient, useReadContract, useWriteContract } from 'wagmi';
 import { envConfig } from '../config/env';
 import { buildExplorerAddressUrl, buildExplorerTxUrl } from '../config/chain';
 import { formatBaseUnits, parseDecimalToBaseUnits, truncateHex } from '../domain/units';
-import { useVaultSummary, useWalletNetwork } from '../hooks/useQrygentData';
+import {
+  useActiveVaultAddress,
+  useUserVaults,
+  useVaultSummary,
+  useWalletNetwork,
+} from '../hooks/useQrygentData';
 import { ERC20_ABI } from '../services/contracts/erc20';
 import {
   QRYGENT_VAULT_ABI,
+  QRYGENT_VAULT_FACTORY_ABI,
+  setActiveVaultAddress,
   VAULT_CONTRACT_INTEGRATION,
 } from '../services/contracts/vaultInterface';
 import {
@@ -24,6 +31,8 @@ import { HumanizedVerdictCard } from '../components/primitives/HumanizedVerdictC
 export function VaultPage() {
   const qc = useQueryClient();
   const wallet = useWalletNetwork();
+  const activeVaultAddress = useActiveVaultAddress();
+  const userVaultsQuery = useUserVaults(wallet.address);
   const vaultQuery = useVaultSummary();
   const publicClient = usePublicClient();
   const { writeContractAsync } = useWriteContract();
@@ -35,6 +44,13 @@ export function VaultPage() {
   const [txStatus, setTxStatus] = useState<string | null>(null);
   const [lastTxHash, setLastTxHash] = useState<Hex | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isCreatingVault, setIsCreatingVault] = useState(false);
+  const [newVerifierInput, setNewVerifierInput] = useState('');
+  const [newOwnerInput, setNewOwnerInput] = useState('');
+  const [recoveryToInput, setRecoveryToInput] = useState('');
+  const [govStatus, setGovStatus] = useState<string | null>(null);
+  const [govError, setGovError] = useState<string | null>(null);
+  const [isGovSubmitting, setIsGovSubmitting] = useState(false);
 
   const vaultData = vaultQuery.data?.status === 'ready' ? vaultQuery.data.data : null;
   const verifiedDecimals = wallet.tokenBalance.decimals ?? vaultData?.tokenDecimals ?? null;
@@ -51,7 +67,8 @@ export function VaultPage() {
   const canExecuteOnChain = Boolean(
     wallet.isConnected &&
     wallet.isSupportedChain &&
-    envConfig.capabilities.hasVaultConfig &&
+    envConfig.capabilities.hasChainConfig &&
+    activeVaultAddress &&
     envConfig.capabilities.hasTokenConfig &&
     VAULT_CONTRACT_INTEGRATION.abiReady,
   );
@@ -61,11 +78,11 @@ export function VaultPage() {
     address: envConfig.tokenAddress ?? undefined,
     functionName: 'allowance',
     args:
-      wallet.address && envConfig.vaultAddress
-        ? [wallet.address, envConfig.vaultAddress]
+      wallet.address && activeVaultAddress
+        ? [wallet.address, activeVaultAddress]
         : undefined,
     query: {
-      enabled: Boolean(canExecuteOnChain && wallet.address && envConfig.vaultAddress),
+      enabled: Boolean(canExecuteOnChain && wallet.address && activeVaultAddress),
     },
   });
 
@@ -99,7 +116,7 @@ export function VaultPage() {
       setValidationError('Enter a valid positive token amount before submitting.');
       return;
     }
-    if (!canExecuteOnChain || !envConfig.tokenAddress || !envConfig.vaultAddress) {
+    if (!canExecuteOnChain || !envConfig.tokenAddress || !activeVaultAddress) {
       setValidationError(
         'On-chain execution is blocked until wallet is connected on the verified testnet and the Vault contract ABI & addresses are configured.',
       );
@@ -122,7 +139,7 @@ export function VaultPage() {
             abi: ERC20_ABI,
             address: envConfig.tokenAddress,
             functionName: 'approve',
-            args: [envConfig.vaultAddress, parsedBaseUnits],
+            args: [activeVaultAddress, parsedBaseUnits],
           });
           setTxStatus('Waiting for ERC-20 approval confirmation…');
           if (publicClient) {
@@ -133,7 +150,7 @@ export function VaultPage() {
         setTxStatus(`Step 2/2: Depositing ${amountInput} ${tokenSymbol} into QrygentVault…`);
         const depositHash = await writeContractAsync({
           abi: QRYGENT_VAULT_ABI,
-          address: envConfig.vaultAddress,
+          address: activeVaultAddress,
           functionName: 'deposit',
           args: [envConfig.tokenAddress, parsedBaseUnits],
         });
@@ -147,7 +164,7 @@ export function VaultPage() {
         setTxStatus(`Withdrawing ${amountInput} ${tokenSymbol} from QrygentVault…`);
         const withdrawHash = await writeContractAsync({
           abi: QRYGENT_VAULT_ABI,
-          address: envConfig.vaultAddress,
+          address: activeVaultAddress,
           functionName: 'withdraw',
           args: [envConfig.tokenAddress, parsedBaseUnits],
         });
@@ -180,13 +197,67 @@ export function VaultPage() {
     }
   };
 
+  const handleCreatePersonalVault = async () => {
+    if (!envConfig.factoryAddress || !wallet.isConnected || !wallet.isSupportedChain) return;
+    setValidationError(null);
+    setTxStatus(null);
+    setIsCreatingVault(true);
+    try {
+      setTxStatus('Deploying your personal QrygentVault via QrygentVaultFactory…');
+      const hash = await writeContractAsync({
+        abi: QRYGENT_VAULT_FACTORY_ABI,
+        address: envConfig.factoryAddress,
+        functionName: 'createVault',
+        args: ['0x0000000000000000000000000000000000000000'],
+      });
+      setTxStatus('Waiting for personal vault deployment confirmation…');
+      let createdVault: Address | null = null;
+      if (publicClient) {
+        const receipt = await publicClient.waitForTransactionReceipt({ hash });
+        for (const log of receipt.logs) {
+          try {
+            const decoded = decodeEventLog({
+              abi: QRYGENT_VAULT_FACTORY_ABI,
+              data: log.data,
+              topics: log.topics,
+            });
+            if (decoded.eventName === 'VaultCreated' && decoded.args.vault) {
+              createdVault = decoded.args.vault;
+              break;
+            }
+          } catch {
+            // Ignore unrelated logs
+          }
+        }
+      }
+      await userVaultsQuery.refetch();
+      if (createdVault) {
+        setActiveVaultAddress(createdVault);
+        setLastTxHash(hash);
+        setTxStatus(`Personal QrygentVault deployed at ${truncateHex(createdVault, 8, 6)}.`);
+      }
+    } catch (err) {
+      setValidationError(err instanceof Error ? err.message : 'Failed to create personal vault.');
+      setTxStatus(null);
+    } finally {
+      setIsCreatingVault(false);
+    }
+  };
+
   const tokenExplorerUrl = envConfig.tokenAddress
     ? buildExplorerAddressUrl(envConfig.tokenAddress)
     : null;
-  const vaultExplorerUrl = envConfig.vaultAddress
-    ? buildExplorerAddressUrl(envConfig.vaultAddress)
+  const vaultExplorerUrl = activeVaultAddress
+    ? buildExplorerAddressUrl(activeVaultAddress)
     : null;
   const lastTxUrl = lastTxHash ? buildExplorerTxUrl(lastTxHash) : null;
+
+  const availableVaults = Array.from(
+    new Set([
+      ...(userVaultsQuery.data ?? []),
+      ...(envConfig.vaultAddress ? [envConfig.vaultAddress] : []),
+    ]),
+  );
 
   return (
     <div className="space-y-8">
@@ -197,6 +268,49 @@ export function VaultPage() {
         description="Deposit supported testnet ERC-20 tokens into the Qrygent Vault, monitor available vs. mandate-committed liquidity, and execute owner-only withdrawals."
         actions={<TestnetAssetBadge />}
       />
+
+      {envConfig.factoryAddress ? (
+        <LedgerCard className="p-4 flex flex-wrap items-center justify-between gap-4 bg-[#F7F5F0]">
+          <div className="space-y-1">
+            <div className="font-mono text-[10px] uppercase tracking-wider text-[#5F5E56]">
+              Active Vault Selection · Multi-User Factory Enabled
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              {availableVaults.map((vAddr) => {
+                const isSelected =
+                  activeVaultAddress?.toLowerCase() === vAddr.toLowerCase();
+                const isPersonal = (userVaultsQuery.data ?? []).some(
+                  (u) => u.toLowerCase() === vAddr.toLowerCase(),
+                );
+                return (
+                  <button
+                    key={vAddr}
+                    type="button"
+                    onClick={() => setActiveVaultAddress(vAddr)}
+                    className={`px-2.5 py-1 font-mono text-[11px] border cursor-pointer transition-colors ${
+                      isSelected
+                        ? 'bg-[#0D0E0D] text-[#B8F229] border-[#0D0E0D]'
+                        : 'bg-white text-[#141412] border-[#141412]/20 hover:bg-[#ECEAE3]'
+                    }`}
+                  >
+                    {truncateHex(vAddr, 6, 4)} {isPersonal ? '(Yours)' : '(Demo)'}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={handleCreatePersonalVault}
+            disabled={!wallet.isConnected || !wallet.isSupportedChain || isCreatingVault}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#0D0E0D] text-[#B8F229] font-mono text-xs uppercase tracking-wider cursor-pointer disabled:opacity-45"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            {isCreatingVault ? 'Deploying Vault…' : 'Create My Vault (1-Click)'}
+          </button>
+        </LedgerCard>
+      ) : null}
 
       {/* Balance & Contract Context Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
@@ -317,7 +431,7 @@ export function VaultPage() {
               <div className="text-[10px] uppercase text-[#5F5E56]">Qrygent Vault Contract</div>
               <div className="mt-1 flex items-center justify-between gap-2">
                 <span>
-                  {envConfig.vaultAddress ? truncateHex(envConfig.vaultAddress, 8, 6) : 'Not set'}
+                  {activeVaultAddress ? truncateHex(activeVaultAddress, 8, 6) : 'Not set'}
                 </span>
                 {vaultExplorerUrl ? (
                   <a
@@ -463,6 +577,214 @@ export function VaultPage() {
           </form>
         </LedgerCard>
       </div>
+
+      {/* Vault Governance & Recovery */}
+      {vaultData ? (
+        <LedgerCard className="p-6 space-y-5">
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#141412]/10">
+            <div className="flex items-center gap-2">
+              <ShieldCheck className="w-4 h-4 text-[#0D3B2E]" />
+              <h2 className="font-mono text-xs uppercase tracking-widest text-[#141412] font-semibold">
+                Vault Governance &amp; Recovery
+              </h2>
+            </div>
+            <div className="font-mono text-[11px] text-[#5F5E56]">
+              Owner: {vaultData.ownerAddress ? truncateHex(vaultData.ownerAddress, 6, 4) : '—'} ·
+              Verifier: {vaultData.verifierSigner ? truncateHex(vaultData.verifierSigner, 6, 4) : '—'}
+            </div>
+          </div>
+
+          {vaultData.pendingOwner &&
+          vaultData.pendingOwner !== '0x0000000000000000000000000000000000000000' ? (
+            <div className="p-3 bg-[#ECFDF5] border border-[#065F46]/30 flex flex-wrap items-center justify-between gap-3 text-xs">
+              <div className="font-mono text-[#065F46]">
+                Pending ownership transfer to <strong>{truncateHex(vaultData.pendingOwner, 8, 6)}</strong>
+              </div>
+              {wallet.address?.toLowerCase() === vaultData.pendingOwner.toLowerCase() ? (
+                <button
+                  type="button"
+                  disabled={isGovSubmitting || !activeVaultAddress}
+                  onClick={async () => {
+                    if (!activeVaultAddress) return;
+                    setGovError(null);
+                    setGovStatus(null);
+                    setIsGovSubmitting(true);
+                    try {
+                      const hash = await writeContractAsync({
+                        abi: QRYGENT_VAULT_ABI,
+                        address: activeVaultAddress,
+                        functionName: 'acceptOwnership',
+                      });
+                      if (publicClient) await publicClient.waitForTransactionReceipt({ hash });
+                      setLastTxHash(hash);
+                      setGovStatus('Ownership accepted. Your wallet is now the vault owner.');
+                      await qc.invalidateQueries({ queryKey: ['vault'] });
+                    } catch (err) {
+                      setGovError(err instanceof Error ? err.message : 'acceptOwnership failed.');
+                    } finally {
+                      setIsGovSubmitting(false);
+                    }
+                  }}
+                  className="px-3 py-1.5 bg-[#0D3B2E] text-[#D4F857] font-mono text-[11px] uppercase tracking-wider cursor-pointer disabled:opacity-45"
+                >
+                  Accept Ownership
+                </button>
+              ) : null}
+            </div>
+          ) : null}
+
+          {govError ? <HumanizedVerdictCard error={govError} layer="SMART_CONTRACT" /> : null}
+          {govStatus ? (
+            <div className="p-3 bg-[#ECFDF5] border border-[#065F46]/30 text-xs text-[#065F46] font-mono">
+              {govStatus}
+            </div>
+          ) : null}
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            {/* Rotate Verifier Signer */}
+            <div className="p-4 bg-[#F7F5F0] border border-[#141412]/10 space-y-2.5">
+              <div className="font-mono text-[10px] uppercase tracking-wider text-[#141412] font-semibold">
+                Rotate Verifier Signer
+              </div>
+              <input
+                type="text"
+                value={newVerifierInput}
+                onChange={(e) => setNewVerifierInput(e.target.value)}
+                placeholder="0x... new verifier address"
+                className="w-full px-2.5 py-1.5 bg-white border border-[#141412]/20 font-mono text-xs"
+              />
+              <button
+                type="button"
+                disabled={!canExecuteOnChain || isNotVaultOwner || isGovSubmitting}
+                onClick={async () => {
+                  if (!activeVaultAddress || !isAddress(newVerifierInput.trim())) {
+                    setGovError('Enter a valid 0x verifier address.');
+                    return;
+                  }
+                  setGovError(null);
+                  setGovStatus(null);
+                  setIsGovSubmitting(true);
+                  try {
+                    const hash = await writeContractAsync({
+                      abi: QRYGENT_VAULT_ABI,
+                      address: activeVaultAddress,
+                      functionName: 'setVerifierSigner',
+                      args: [getAddress(newVerifierInput.trim())],
+                    });
+                    if (publicClient) await publicClient.waitForTransactionReceipt({ hash });
+                    setLastTxHash(hash);
+                    setNewVerifierInput('');
+                    setGovStatus('Verifier signer rotated on-chain.');
+                    await qc.invalidateQueries({ queryKey: ['vault'] });
+                  } catch (err) {
+                    setGovError(err instanceof Error ? err.message : 'setVerifierSigner failed.');
+                  } finally {
+                    setIsGovSubmitting(false);
+                  }
+                }}
+                className="w-full py-2 bg-[#0D0E0D] text-[#B8F229] font-mono text-[11px] uppercase tracking-wider cursor-pointer disabled:opacity-45"
+              >
+                Update Verifier
+              </button>
+            </div>
+
+            {/* Transfer Ownership (2-Step) */}
+            <div className="p-4 bg-[#F7F5F0] border border-[#141412]/10 space-y-2.5">
+              <div className="font-mono text-[10px] uppercase tracking-wider text-[#141412] font-semibold">
+                Transfer Ownership (2-Step)
+              </div>
+              <input
+                type="text"
+                value={newOwnerInput}
+                onChange={(e) => setNewOwnerInput(e.target.value)}
+                placeholder="0x... new owner address"
+                className="w-full px-2.5 py-1.5 bg-white border border-[#141412]/20 font-mono text-xs"
+              />
+              <button
+                type="button"
+                disabled={!canExecuteOnChain || isNotVaultOwner || isGovSubmitting}
+                onClick={async () => {
+                  if (!activeVaultAddress || !isAddress(newOwnerInput.trim())) {
+                    setGovError('Enter a valid 0x owner address.');
+                    return;
+                  }
+                  setGovError(null);
+                  setGovStatus(null);
+                  setIsGovSubmitting(true);
+                  try {
+                    const hash = await writeContractAsync({
+                      abi: QRYGENT_VAULT_ABI,
+                      address: activeVaultAddress,
+                      functionName: 'transferOwnership',
+                      args: [getAddress(newOwnerInput.trim())],
+                    });
+                    if (publicClient) await publicClient.waitForTransactionReceipt({ hash });
+                    setLastTxHash(hash);
+                    setNewOwnerInput('');
+                    setGovStatus('Ownership transfer initiated. New owner must call Accept Ownership.');
+                    await qc.invalidateQueries({ queryKey: ['vault'] });
+                  } catch (err) {
+                    setGovError(err instanceof Error ? err.message : 'transferOwnership failed.');
+                  } finally {
+                    setIsGovSubmitting(false);
+                  }
+                }}
+                className="w-full py-2 bg-[#0D0E0D] text-[#B8F229] font-mono text-[11px] uppercase tracking-wider cursor-pointer disabled:opacity-45"
+              >
+                Initiate Transfer
+              </button>
+            </div>
+
+            {/* Recover Excess Tokens */}
+            <div className="p-4 bg-[#F7F5F0] border border-[#141412]/10 space-y-2.5">
+              <div className="font-mono text-[10px] uppercase tracking-wider text-[#141412] font-semibold">
+                Recover Excess Tokens
+              </div>
+              <input
+                type="text"
+                value={recoveryToInput}
+                onChange={(e) => setRecoveryToInput(e.target.value)}
+                placeholder={wallet.address ? `Default: ${truncateHex(wallet.address, 6, 4)}` : '0x... recipient'}
+                className="w-full px-2.5 py-1.5 bg-white border border-[#141412]/20 font-mono text-xs"
+              />
+              <button
+                type="button"
+                disabled={!canExecuteOnChain || isNotVaultOwner || isGovSubmitting || !envConfig.tokenAddress}
+                onClick={async () => {
+                  const target = (recoveryToInput.trim() || wallet.address || '').trim();
+                  if (!activeVaultAddress || !envConfig.tokenAddress || !isAddress(target)) {
+                    setGovError('Enter a valid 0x recovery recipient address.');
+                    return;
+                  }
+                  setGovError(null);
+                  setGovStatus(null);
+                  setIsGovSubmitting(true);
+                  try {
+                    const hash = await writeContractAsync({
+                      abi: QRYGENT_VAULT_ABI,
+                      address: activeVaultAddress,
+                      functionName: 'recoverExcessToken',
+                      args: [envConfig.tokenAddress, getAddress(target)],
+                    });
+                    if (publicClient) await publicClient.waitForTransactionReceipt({ hash });
+                    setLastTxHash(hash);
+                    setRecoveryToInput('');
+                    setGovStatus('Excess unaccounted tokens swept without touching vault balances.');
+                    await qc.invalidateQueries({ queryKey: ['vault'] });
+                  } catch (err) {
+                    setGovError(err instanceof Error ? err.message : 'recoverExcessToken failed.');
+                  } finally {
+                    setIsGovSubmitting(false);
+                  }
+                }}
+                className="w-full py-2 border border-[#141412] bg-white text-[#141412] hover:bg-[#ECEAE3] font-mono text-[11px] uppercase tracking-wider cursor-pointer disabled:opacity-45"
+              >
+                Sweep Excess {tokenSymbol}
+              </button>
+            </div>
+          </div>
+        </LedgerCard>
+      ) : null}
 
       {/* Vault Activity / Setup Notice */}
       {vaultQuery.data?.status === 'unconfigured' ? (

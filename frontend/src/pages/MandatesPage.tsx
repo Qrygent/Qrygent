@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { getAddress, isAddress, keccak256, toHex, type Address, type Hex } from 'viem';
 import { usePublicClient, useWriteContract } from 'wagmi';
-import { Ban, CheckCircle2, ExternalLink, Lock, Plus, RefreshCw, Trash2 } from 'lucide-react';
+import { Ban, CheckCircle2, ExternalLink, Lock, Pencil, Plus, RefreshCw, Trash2 } from 'lucide-react';
 import { buildExplorerTxUrl } from '../config/chain';
 import { envConfig } from '../config/env';
 import {
@@ -12,7 +12,13 @@ import {
   truncateHex,
 } from '../domain/units';
 import type { MandateRecord } from '../domain/types';
-import { useAgents, useMandates, useVaultSummary, useWalletNetwork } from '../hooks/useQrygentData';
+import {
+  useActiveVaultAddress,
+  useAgents,
+  useMandates,
+  useVaultSummary,
+  useWalletNetwork,
+} from '../hooks/useQrygentData';
 import {
   QRYGENT_VAULT_ABI,
   VAULT_CONTRACT_INTEGRATION,
@@ -82,6 +88,7 @@ export interface MandateDraftValidation {
 export function MandatesPage() {
   const qc = useQueryClient();
   const wallet = useWalletNetwork();
+  const activeVaultAddress = useActiveVaultAddress();
   const publicClient = usePublicClient();
   const { writeContractAsync } = useWriteContract();
   const mandatesQuery = useMandates();
@@ -126,6 +133,83 @@ export function MandatesPage() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [revokingId, setRevokingId] = useState<string | null>(null);
   const [revokeError, setRevokeError] = useState<string | null>(null);
+  const [editingMandateId, setEditingMandateId] = useState<string | null>(null);
+  const [editMaxPerTx, setEditMaxPerTx] = useState('');
+  const [editBudget, setEditBudget] = useState('');
+  const [editExpiryHours, setEditExpiryHours] = useState('24');
+  const [editAddRecipients, setEditAddRecipients] = useState('');
+  const [editRemoveRecipients, setEditRemoveRecipients] = useState<Address[]>([]);
+  const [isUpdating, setIsUpdating] = useState(false);
+  const [updateError, setUpdateError] = useState<string | null>(null);
+
+  const openEditMandate = (m: MandateRecord) => {
+    setUpdateError(null);
+    setEditingMandateId(m.mandateId);
+    setEditMaxPerTx(formatBaseUnits(m.maxPerPayment, m.tokenDecimals).replace(/,/g, ''));
+    setEditBudget(formatBaseUnits(m.aggregateBudget, m.tokenDecimals).replace(/,/g, ''));
+    setEditExpiryHours('24');
+    setEditAddRecipients('');
+    setEditRemoveRecipients([]);
+  };
+
+  const handleUpdateOnChain = async (m: MandateRecord) => {
+    setUpdateError(null);
+    if (!canExecuteOnChain || !activeVaultAddress || isNotVaultOwner) {
+      setUpdateError(
+        isNotVaultOwner && vaultOwner
+          ? `Only the QrygentVault owner (${vaultOwner}) can update mandates on-chain.`
+          : 'Connect the vault owner wallet on the verified testnet to update mandates.',
+      );
+      return;
+    }
+
+    try {
+      const nextCap = parseDecimalToBaseUnits(editMaxPerTx, m.tokenDecimals);
+      const nextBudget = parseDecimalToBaseUnits(editBudget, m.tokenDecimals);
+      const hours = Number.parseFloat(editExpiryHours);
+      if (nextCap <= 0n || nextBudget < m.spentAmount || nextCap > nextBudget) {
+        setUpdateError(
+          'Invalid limits: maxPerPayment must be > 0 and <= totalBudget, and totalBudget must be >= already spent.',
+        );
+        return;
+      }
+      if (!Number.isFinite(hours) || hours <= 0) {
+        setUpdateError('Expiry extension hours must be a positive number.');
+        return;
+      }
+      const addList = editAddRecipients
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean)
+        .map((s) => {
+          if (!isAddress(s, { strict: false })) {
+            throw new Error(`Invalid recipient address: ${s}`);
+          }
+          return getAddress(s);
+        });
+      const nextExpiry = BigInt(Math.floor(Date.now() / 1000) + Math.round(hours * 3600));
+
+      setIsUpdating(true);
+      const hash = await writeContractAsync({
+        abi: QRYGENT_VAULT_ABI,
+        address: activeVaultAddress,
+        functionName: 'updateMandate',
+        args: [m.mandateId as Hex, nextCap, nextBudget, nextExpiry, addList, editRemoveRecipients],
+      });
+      if (publicClient) {
+        await publicClient.waitForTransactionReceipt({ hash });
+      }
+      setEditingMandateId(null);
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: ['mandates'] }),
+        qc.invalidateQueries({ queryKey: ['vault'] }),
+      ]);
+    } catch (err) {
+      setUpdateError(err instanceof Error ? err.message : 'On-chain updateMandate failed.');
+    } finally {
+      setIsUpdating(false);
+    }
+  };
 
   const handleAddRecipient = () => {
     const trimmed = recipientInput.trim();
@@ -233,7 +317,7 @@ export function MandatesPage() {
     setErrors([]);
     setValidatedDraft(draft);
 
-    if (!canExecuteOnChain || !envConfig.vaultAddress || !envConfig.tokenAddress || isNotVaultOwner) {
+    if (!canExecuteOnChain || !activeVaultAddress || !envConfig.tokenAddress || isNotVaultOwner) {
       if (isNotVaultOwner && vaultOwner) {
         setErrors([
           `Policy validated locally, but QrygentVault.createMandate() is owner-only. Connect owner wallet ${vaultOwner} to submit on-chain.`,
@@ -247,7 +331,7 @@ export function MandatesPage() {
       setTxStatus('Awaiting owner wallet signature for createMandate…');
       const hash = await writeContractAsync({
         abi: QRYGENT_VAULT_ABI,
-        address: envConfig.vaultAddress,
+        address: activeVaultAddress,
         functionName: 'createMandate',
         args: [
           draft.mandateId,
@@ -283,7 +367,7 @@ export function MandatesPage() {
 
   const handleRevokeOnChain = async (mandateId: string) => {
     setRevokeError(null);
-    if (!canExecuteOnChain || !envConfig.vaultAddress || isNotVaultOwner) {
+    if (!canExecuteOnChain || !activeVaultAddress || isNotVaultOwner) {
       setRevokeError(
         isNotVaultOwner && vaultOwner
           ? `Only the QrygentVault owner (${vaultOwner}) can revoke mandates on-chain.`
@@ -295,7 +379,7 @@ export function MandatesPage() {
       setRevokingId(mandateId);
       const hash = await writeContractAsync({
         abi: QRYGENT_VAULT_ABI,
-        address: envConfig.vaultAddress,
+        address: activeVaultAddress,
         functionName: 'revokeMandate',
         args: [mandateId as Hex],
       });
@@ -598,7 +682,7 @@ export function MandatesPage() {
                 <div>recipients: {validatedDraft.recipients.length} allowlisted</div>
                 <div className="text-[#9C9A91] pt-1 border-t border-[#262924]">
                   On-chain submission is disabled until{' '}
-                  {envConfig.vaultAddress
+                  {activeVaultAddress
                     ? 'your owner wallet is connected to the configured testnet'
                     : 'VITE_VAULT_ADDRESS & testnet env vars are configured'}
                   .
@@ -699,25 +783,142 @@ export function MandatesPage() {
                         </div>
                       </div>
 
-                      {m.status === 'active' ? (
-                        <button
-                          type="button"
-                          onClick={() => handleRevokeOnChain(m.mandateId)}
-                          disabled={revokingId === m.mandateId || !canExecuteOnChain || isNotVaultOwner}
-                          title={
-                            isNotVaultOwner && vaultOwner
-                              ? `Owner wallet ${vaultOwner} required to revoke on-chain`
-                              : undefined
-                          }
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 border border-[#C81E3A] text-[#C81E3A] font-mono text-[10px] uppercase tracking-wider hover:bg-[#C81E3A] hover:text-white transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
-                        >
-                          <Ban className="w-3 h-3" />
-                          {revokingId === m.mandateId ? 'Revoking…' : 'Revoke On-Chain'}
-                        </button>
+                      {m.status !== 'revoked' ? (
+                        <div className="flex flex-wrap items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              editingMandateId === m.mandateId
+                                ? setEditingMandateId(null)
+                                : openEditMandate(m)
+                            }
+                            disabled={!canExecuteOnChain || isNotVaultOwner}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 border border-[#141412]/30 text-[#141412] font-mono text-[10px] uppercase tracking-wider hover:bg-[#ECEAE3] transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+                          >
+                            <Pencil className="w-3 h-3" />
+                            {editingMandateId === m.mandateId ? 'Cancel Edit' : 'Edit'}
+                          </button>
+                          {m.status === 'active' ? (
+                            <button
+                              type="button"
+                              onClick={() => handleRevokeOnChain(m.mandateId)}
+                              disabled={revokingId === m.mandateId || !canExecuteOnChain || isNotVaultOwner}
+                              title={
+                                isNotVaultOwner && vaultOwner
+                                  ? `Owner wallet ${vaultOwner} required to revoke on-chain`
+                                  : undefined
+                              }
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 border border-[#C81E3A] text-[#C81E3A] font-mono text-[10px] uppercase tracking-wider hover:bg-[#C81E3A] hover:text-white transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+                            >
+                              <Ban className="w-3 h-3" />
+                              {revokingId === m.mandateId ? 'Revoking…' : 'Revoke On-Chain'}
+                            </button>
+                          ) : null}
+                        </div>
                       ) : null}
                     </div>
 
                     <MandateBudgetRuler mandate={m} />
+
+                    {editingMandateId === m.mandateId ? (
+                      <div className="p-4 bg-[#F7F5F0] border border-[#141412]/15 space-y-3">
+                        <div className="font-mono text-[10px] uppercase tracking-wider font-semibold text-[#141412]">
+                          Update Mandate On-Chain ({m.tokenSymbol})
+                        </div>
+                        {updateError ? (
+                          <HumanizedVerdictCard error={updateError} layer="SMART_CONTRACT" />
+                        ) : null}
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                          <div>
+                            <label className="block font-mono text-[10px] uppercase text-[#5F5E56] mb-1">
+                              Max / Tx
+                            </label>
+                            <input
+                              type="text"
+                              value={editMaxPerTx}
+                              onChange={(e) => setEditMaxPerTx(e.target.value)}
+                              className="w-full px-2.5 py-1.5 bg-white border border-[#141412]/20 font-mono text-xs"
+                            />
+                          </div>
+                          <div>
+                            <label className="block font-mono text-[10px] uppercase text-[#5F5E56] mb-1">
+                              Total Budget
+                            </label>
+                            <input
+                              type="text"
+                              value={editBudget}
+                              onChange={(e) => setEditBudget(e.target.value)}
+                              className="w-full px-2.5 py-1.5 bg-white border border-[#141412]/20 font-mono text-xs"
+                            />
+                          </div>
+                          <div>
+                            <label className="block font-mono text-[10px] uppercase text-[#5F5E56] mb-1">
+                              New Expiry (hrs from now)
+                            </label>
+                            <input
+                              type="text"
+                              value={editExpiryHours}
+                              onChange={(e) => setEditExpiryHours(e.target.value)}
+                              className="w-full px-2.5 py-1.5 bg-white border border-[#141412]/20 font-mono text-xs"
+                            />
+                          </div>
+                        </div>
+                        <div>
+                          <label className="block font-mono text-[10px] uppercase text-[#5F5E56] mb-1">
+                            Add Recipients (comma-separated 0x addresses, optional)
+                          </label>
+                          <input
+                            type="text"
+                            value={editAddRecipients}
+                            onChange={(e) => setEditAddRecipients(e.target.value)}
+                            placeholder="0x..., 0x..."
+                            className="w-full px-2.5 py-1.5 bg-white border border-[#141412]/20 font-mono text-xs"
+                          />
+                        </div>
+                        {m.approvedRecipients.length > 0 ? (
+                          <div className="space-y-1">
+                            <div className="font-mono text-[10px] uppercase text-[#5F5E56]">
+                              Remove Approved Recipients (click to toggle)
+                            </div>
+                            <div className="flex flex-wrap gap-1.5">
+                              {m.approvedRecipients.map((addr) => {
+                                const marked = editRemoveRecipients.includes(addr);
+                                return (
+                                  <button
+                                    key={addr}
+                                    type="button"
+                                    onClick={() =>
+                                      setEditRemoveRecipients((prev) =>
+                                        prev.includes(addr)
+                                          ? prev.filter((x) => x !== addr)
+                                          : [...prev, addr],
+                                      )
+                                    }
+                                    className={`font-mono text-[10px] px-2 py-0.5 border cursor-pointer ${
+                                      marked
+                                        ? 'bg-[#C81E3A] text-white border-[#C81E3A] line-through'
+                                        : 'bg-white text-[#141412] border-[#141412]/20'
+                                    }`}
+                                  >
+                                    {truncateHex(addr, 6, 4)}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        ) : null}
+                        <div className="flex justify-end gap-2">
+                          <button
+                            type="button"
+                            disabled={isUpdating}
+                            onClick={() => handleUpdateOnChain(m)}
+                            className="px-3.5 py-1.5 bg-[#0D3B2E] text-[#D4F857] font-mono text-[11px] uppercase tracking-wider cursor-pointer disabled:opacity-45"
+                          >
+                            {isUpdating ? 'Updating On-Chain…' : 'Save Mandate Update'}
+                          </button>
+                        </div>
+                      </div>
+                    ) : null}
 
                     {m.approvedRecipients.length > 0 ? (
                       <div className="pt-2 border-t border-[#141412]/10 space-y-1">

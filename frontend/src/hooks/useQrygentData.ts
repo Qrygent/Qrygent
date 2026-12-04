@@ -1,4 +1,6 @@
+import { useSyncExternalStore } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import type { Address } from 'viem';
 import {
   useAccount,
   useBalance,
@@ -16,7 +18,10 @@ import {
   fetchOnChainMandates,
   fetchOnChainPayments,
   fetchOnChainSecurityEvents,
+  fetchUserVaults,
   fetchVaultSummary,
+  getActiveVaultAddress,
+  subscribeActiveVault,
 } from '../services/contracts/vaultInterface';
 import {
   pqcVerifierClient,
@@ -173,39 +178,61 @@ export function useRevokeAgentKey() {
   });
 }
 
-export function useVaultSummary() {
+export function useActiveVaultAddress(): Address | null {
+  return useSyncExternalStore(
+    subscribeActiveVault,
+    getActiveVaultAddress,
+    () => envConfig.vaultAddress,
+  );
+}
+
+export function useUserVaults(owner?: Address) {
   return useQuery({
-    queryKey: ['vault', 'summary', envConfig.vaultAddress, envConfig.chainId],
+    queryKey: ['factory', 'vaults', envConfig.factoryAddress, owner],
+    queryFn: () => (owner ? fetchUserVaults(owner) : Promise.resolve([])),
+    enabled: Boolean(owner && envConfig.factoryAddress),
+    retry: false,
+  });
+}
+
+export function useVaultSummary() {
+  const activeVault = useActiveVaultAddress();
+  return useQuery({
+    queryKey: ['vault', 'summary', activeVault, envConfig.chainId],
     queryFn: () => fetchVaultSummary(),
     retry: false,
   });
 }
 
 export function useAgents() {
+  const activeVault = useActiveVaultAddress();
   return useQuery({
-    queryKey: ['agents', 'list', envConfig.pqcServiceBaseUrl, envConfig.vaultAddress],
+    queryKey: ['agents', 'list', envConfig.pqcServiceBaseUrl, activeVault],
     queryFn: () => pqcVerifierClient.listAgents(),
     retry: false,
   });
 }
 
 export function useMandates() {
+  const activeVault = useActiveVaultAddress();
   return useQuery({
-    queryKey: ['mandates', 'list', envConfig.vaultAddress],
+    queryKey: ['mandates', 'list', activeVault],
     queryFn: () => fetchOnChainMandates(),
     retry: false,
   });
 }
 
 export function usePayments() {
+  const activeVault = useActiveVaultAddress();
   return useQuery({
-    queryKey: ['payments', 'list', envConfig.vaultAddress],
+    queryKey: ['payments', 'list', activeVault],
     queryFn: () => fetchOnChainPayments(),
     retry: false,
   });
 }
 
 export function useSecurityEvents() {
+  const activeVault = useActiveVaultAddress();
   const verifierEvents = useQuery({
     queryKey: ['security', 'pqc-verifier', envConfig.pqcServiceBaseUrl],
     queryFn: () => pqcVerifierClient.listSecurityEvents(),
@@ -213,7 +240,7 @@ export function useSecurityEvents() {
   });
 
   const contractEvents = useQuery({
-    queryKey: ['security', 'smart-contract', envConfig.vaultAddress],
+    queryKey: ['security', 'smart-contract', activeVault],
     queryFn: () => fetchOnChainSecurityEvents(),
     retry: false,
   });

@@ -35,6 +35,7 @@ import {
   truncateHex,
 } from '../domain/units';
 import {
+  useActiveVaultAddress,
   useMandates,
   usePayments,
   useRegisterAgentKey,
@@ -94,6 +95,7 @@ const ENVELOPE_PLACEHOLDER = `{
 export function PaymentsPage() {
   const qc = useQueryClient();
   const wallet = useWalletNetwork();
+  const activeVaultAddress = useActiveVaultAddress();
   const publicClient = usePublicClient();
   const { writeContractAsync } = useWriteContract();
   const paymentsQuery = usePayments();
@@ -174,7 +176,7 @@ export function PaymentsPage() {
     '';
 
   const cliChainId = envConfig.chainId ? String(envConfig.chainId) : '44005';
-  const cliVault = (envConfig.vaultAddress ??
+  const cliVault = (activeVaultAddress ??
     '0x22e3cf5439069d808db3fbda773a42afdc641656') as Address;
   const cliToken = (selectedMandate?.token ??
     envConfig.tokenAddress ??
@@ -442,7 +444,7 @@ export function PaymentsPage() {
   };
 
   const handleExecuteOnChain = async () => {
-    if (!verifiedRequest || !verifiedReceipt || !envConfig.vaultAddress) return;
+    if (!verifiedRequest || !verifiedReceipt || !activeVaultAddress) return;
     setOnChainError(null);
     setOnChainTxHash(null);
     setIsExecutingOnChain(true);
@@ -477,7 +479,7 @@ export function PaymentsPage() {
 
       const hash = await writeContractAsync({
         abi: QRYGENT_VAULT_ABI,
-        address: envConfig.vaultAddress,
+        address: activeVaultAddress,
         functionName: 'executePayment',
         args: [reqArg, attArg, verifiedReceipt.attestation.signature],
       });

@@ -53,6 +53,7 @@ export interface QrygentEnvConfig {
   explorerUrl: string | null;
   tokenAddress: Address | null;
   vaultAddress: Address | null;
+  factoryAddress: Address | null;
   pqcServiceBaseUrl: string | null;
   walletConnectProjectId: string | null;
   diagnostics: EnvFieldDiagnostic[];
@@ -165,6 +166,14 @@ export function validateEnv(rawEnv: RawEnvMap): QrygentEnvConfig {
     owner: 'Smart Contract / Blockchain Lead',
   });
 
+  const factoryAddress = parseOptionalField(rawEnv.VITE_FACTORY_ADDRESS, evmAddressSchema, {
+    key: 'VITE_FACTORY_ADDRESS',
+    label: 'Qrygent Vault Factory Address',
+    requiredFor: 'One-click personal QrygentVault deployment per wallet',
+    owner: 'Smart Contract / Blockchain Lead',
+    optional: true,
+  });
+
   const pqcServiceBaseUrl = parseOptionalField(
     rawEnv.VITE_PQC_SERVICE_BASE_URL,
     pqcServiceUrlSchema,
@@ -198,6 +207,7 @@ export function validateEnv(rawEnv: RawEnvMap): QrygentEnvConfig {
     explorerUrl.diagnostic,
     tokenAddress.diagnostic,
     vaultAddress.diagnostic,
+    factoryAddress.diagnostic,
     pqcServiceBaseUrl.diagnostic,
     walletConnectProjectId.diagnostic,
   ];
@@ -215,6 +225,7 @@ export function validateEnv(rawEnv: RawEnvMap): QrygentEnvConfig {
     explorerUrl: explorerUrl.value,
     tokenAddress: tokenAddress.value,
     vaultAddress: vaultAddress.value,
+    factoryAddress: factoryAddress.value,
     pqcServiceBaseUrl: pqcServiceBaseUrl.value,
     walletConnectProjectId: walletConnectProjectId.value,
     diagnostics,
