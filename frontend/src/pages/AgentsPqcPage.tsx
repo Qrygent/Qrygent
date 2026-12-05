@@ -329,7 +329,7 @@ export function AgentsPqcPage() {
       />
 
       {/* Quick 1-Click Real ML-DSA-65 Test Agent Creator */}
-      <LedgerCard className="p-6 space-y-4 border-[#2E4A00]/35">
+      <LedgerCard data-tour="agent-quick-card" className="p-6 space-y-4 border-[#2E4A00]/35">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="space-y-1 max-w-2xl">
             <div className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#0D3B2E] font-semibold flex items-center gap-1.5">

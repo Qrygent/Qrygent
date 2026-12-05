@@ -215,7 +215,11 @@ export function FactoryVaultBanner() {
   const txUrl = lastTxHash ? buildExplorerTxUrl(lastTxHash) : null;
 
   return (
-    <div className="p-4 sm:p-5 bg-[#FFFFFF] border border-[#0D3B2E]/25 rounded-[2px] space-y-3">
+    <div
+      data-tour="factory-vault-banner"
+      data-tour-vault-owner={isVaultOwner ? '1' : '0'}
+      className="p-4 sm:p-5 bg-[#FFFFFF] border border-[#0D3B2E]/25 rounded-[2px] space-y-3"
+    >
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="space-y-1">
           <div className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#0D3B2E] font-semibold flex items-center gap-1.5">
