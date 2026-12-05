@@ -7,11 +7,13 @@ import { envConfig } from '../config/env';
 import { buildExplorerAddressUrl, buildExplorerTxUrl } from '../config/chain';
 import { formatBaseUnits, parseDecimalToBaseUnits, truncateHex } from '../domain/units';
 import { useVaultSummary, useWalletNetwork } from '../hooks/useQrygentData';
+import { useActiveVaultAddress } from '../services/contracts/activeVaultStore';
 import { ERC20_ABI } from '../services/contracts/erc20';
 import {
   QRYGENT_VAULT_ABI,
   VAULT_CONTRACT_INTEGRATION,
 } from '../services/contracts/vaultInterface';
+import { FactoryVaultBanner } from '../components/vault/FactoryVaultBanner';
 import {
   LedgerCard,
   SectionHeader,
@@ -24,6 +26,7 @@ import { HumanizedVerdictCard } from '../components/primitives/HumanizedVerdictC
 export function VaultPage() {
   const qc = useQueryClient();
   const wallet = useWalletNetwork();
+  const activeVaultAddress = useActiveVaultAddress();
   const vaultQuery = useVaultSummary();
   const publicClient = usePublicClient();
   const { writeContractAsync } = useWriteContract();
@@ -51,7 +54,7 @@ export function VaultPage() {
   const canExecuteOnChain = Boolean(
     wallet.isConnected &&
     wallet.isSupportedChain &&
-    envConfig.capabilities.hasVaultConfig &&
+    activeVaultAddress &&
     envConfig.capabilities.hasTokenConfig &&
     VAULT_CONTRACT_INTEGRATION.abiReady,
   );
@@ -61,11 +64,11 @@ export function VaultPage() {
     address: envConfig.tokenAddress ?? undefined,
     functionName: 'allowance',
     args:
-      wallet.address && envConfig.vaultAddress
-        ? [wallet.address, envConfig.vaultAddress]
+      wallet.address && activeVaultAddress
+        ? [wallet.address, activeVaultAddress]
         : undefined,
     query: {
-      enabled: Boolean(canExecuteOnChain && wallet.address && envConfig.vaultAddress),
+      enabled: Boolean(canExecuteOnChain && wallet.address && activeVaultAddress),
     },
   });
 
@@ -99,7 +102,7 @@ export function VaultPage() {
       setValidationError('Enter a valid positive token amount before submitting.');
       return;
     }
-    if (!canExecuteOnChain || !envConfig.tokenAddress || !envConfig.vaultAddress) {
+    if (!canExecuteOnChain || !envConfig.tokenAddress || !activeVaultAddress) {
       setValidationError(
         'On-chain execution is blocked until wallet is connected on the verified testnet and the Vault contract ABI & addresses are configured.',
       );
@@ -122,7 +125,7 @@ export function VaultPage() {
             abi: ERC20_ABI,
             address: envConfig.tokenAddress,
             functionName: 'approve',
-            args: [envConfig.vaultAddress, parsedBaseUnits],
+            args: [activeVaultAddress, parsedBaseUnits],
           });
           setTxStatus('Waiting for ERC-20 approval confirmation…');
           if (publicClient) {
@@ -133,7 +136,7 @@ export function VaultPage() {
         setTxStatus(`Step 2/2: Depositing ${amountInput} ${tokenSymbol} into QrygentVault…`);
         const depositHash = await writeContractAsync({
           abi: QRYGENT_VAULT_ABI,
-          address: envConfig.vaultAddress,
+          address: activeVaultAddress,
           functionName: 'deposit',
           args: [envConfig.tokenAddress, parsedBaseUnits],
         });
@@ -147,7 +150,7 @@ export function VaultPage() {
         setTxStatus(`Withdrawing ${amountInput} ${tokenSymbol} from QrygentVault…`);
         const withdrawHash = await writeContractAsync({
           abi: QRYGENT_VAULT_ABI,
-          address: envConfig.vaultAddress,
+          address: activeVaultAddress,
           functionName: 'withdraw',
           args: [envConfig.tokenAddress, parsedBaseUnits],
         });
@@ -183,8 +186,8 @@ export function VaultPage() {
   const tokenExplorerUrl = envConfig.tokenAddress
     ? buildExplorerAddressUrl(envConfig.tokenAddress)
     : null;
-  const vaultExplorerUrl = envConfig.vaultAddress
-    ? buildExplorerAddressUrl(envConfig.vaultAddress)
+  const vaultExplorerUrl = activeVaultAddress
+    ? buildExplorerAddressUrl(activeVaultAddress)
     : null;
   const lastTxUrl = lastTxHash ? buildExplorerTxUrl(lastTxHash) : null;
 
@@ -197,6 +200,8 @@ export function VaultPage() {
         description="Deposit supported testnet ERC-20 tokens into the Qrygent Vault, monitor available vs. mandate-committed liquidity, and execute owner-only withdrawals."
         actions={<TestnetAssetBadge />}
       />
+
+      <FactoryVaultBanner />
 
       {/* Balance & Contract Context Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
@@ -317,7 +322,7 @@ export function VaultPage() {
               <div className="text-[10px] uppercase text-[#5F5E56]">Qrygent Vault Contract</div>
               <div className="mt-1 flex items-center justify-between gap-2">
                 <span>
-                  {envConfig.vaultAddress ? truncateHex(envConfig.vaultAddress, 8, 6) : 'Not set'}
+                  {activeVaultAddress ? truncateHex(activeVaultAddress, 8, 6) : 'Not set'}
                 </span>
                 {vaultExplorerUrl ? (
                   <a

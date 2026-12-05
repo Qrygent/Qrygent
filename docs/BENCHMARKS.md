@@ -1,6 +1,6 @@
 # Qrygent Cryptographic Benchmarks (Measured)
 
-**Measured at:** 2026-11-25T03:53:40.517Z  
+**Measured at:** 2026-12-04T06:39:55.082Z  
 **Runtime:** Node.js v24.12.0 (win32/x64)  
 **CPU:** AMD Athlon Silver 3050U with Radeon Graphics     
 **Libraries:** `@noble/post-quantum@0.4.1` (ML-DSA-65, NIST FIPS 204) · `viem@2.58.6` (ECDSA secp256k1) · declared range `^0.4.1`  
@@ -10,8 +10,8 @@
 
 | Algorithm | Keygen Mean (ms) | Keygen Median (ms) | Sign Mean (ms) | Sign Median (ms) | Verify Mean (ms) | Verify Median (ms) | Public Key Size | Signature Size |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
-| **ML-DSA-65 (NIST FIPS 204)** | 4.632 | 3.134 | 18.222 | 13.555 | 6.278 | 3.016 | 1,952 bytes | 3,309 bytes |
-| **ECDSA secp256k1 (EVM Bridge)** | 2.549 | 0.614 | 2.579 | 0.729 | 10.406 | 4.456 | 33 bytes (compressed) | 65 bytes |
+| **ML-DSA-65 (NIST FIPS 204)** | 7.245 | 4.827 | 32.731 | 21.112 | 7.684 | 5.480 | 1,952 bytes | 3,309 bytes |
+| **ECDSA secp256k1 (EVM Bridge)** | 1.620 | 0.844 | 1.547 | 0.994 | 7.666 | 6.081 | 33 bytes (compressed) | 65 bytes |
 
 ## Interpretation & Limitations
 

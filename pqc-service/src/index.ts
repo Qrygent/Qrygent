@@ -54,6 +54,18 @@ if (process.env.EXPECTED_VAULT_ADDRESS?.trim()) {
   expectedVaultAddress = getAddress(process.env.EXPECTED_VAULT_ADDRESS.trim());
 }
 
+let expectedFactoryAddress: Address | null = null;
+const rawFactory =
+  process.env.EXPECTED_FACTORY_ADDRESS?.trim() || process.env.VITE_FACTORY_ADDRESS?.trim();
+if (rawFactory) {
+  if (!isAddress(rawFactory)) {
+    throw new Error('EXPECTED_FACTORY_ADDRESS is not a valid EVM address.');
+  }
+  expectedFactoryAddress = getAddress(rawFactory);
+}
+
+const rpcUrl = process.env.RPC_URL?.trim() || process.env.VITE_RPC_URL?.trim() || null;
+
 const upstashUrl = process.env.UPSTASH_REDIS_REST_URL?.trim();
 const upstashToken = process.env.UPSTASH_REDIS_REST_TOKEN?.trim();
 const store: IRegistryStore =
@@ -64,6 +76,8 @@ const store: IRegistryStore =
 const verifier = new PaymentVerifierService(store, attestationSigner, {
   expectedChainId: process.env.EXPECTED_CHAIN_ID?.trim() || null,
   expectedVaultAddress,
+  expectedFactoryAddress,
+  rpcUrl,
 });
 
 const server = createPqcHttpServer(verifier, { corsOrigin, benchmarksPath });

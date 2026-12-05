@@ -43,16 +43,19 @@ describe('Startup environment validation', () => {
       VITE_EXPLORER_URL: 'https://explorer.example.org/',
       VITE_TOKEN_ADDRESS: '0x1111111111111111111111111111111111111111',
       VITE_VAULT_ADDRESS: '0x2222222222222222222222222222222222222222',
+      VITE_FACTORY_ADDRESS: '0x3333333333333333333333333333333333333333',
       VITE_PQC_SERVICE_BASE_URL: 'http://127.0.0.1:8000/',
     });
 
     expect(cfg.hasErrors).toBe(false);
     expect(cfg.chainId).toBe(11155111);
     expect(cfg.rpcUrl).toBe('https://rpc.example.org');
+    expect(cfg.factoryAddress).toBe('0x3333333333333333333333333333333333333333');
     expect(cfg.pqcServiceBaseUrl).toBe('http://127.0.0.1:8000');
     expect(cfg.capabilities.hasChainConfig).toBe(true);
     expect(cfg.capabilities.hasTokenConfig).toBe(true);
     expect(cfg.capabilities.hasVaultConfig).toBe(true);
+    expect(cfg.capabilities.hasFactoryConfig).toBe(true);
     expect(cfg.capabilities.hasPqcVerifierConfig).toBe(true);
   });
 

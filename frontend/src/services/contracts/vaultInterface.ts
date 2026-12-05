@@ -14,10 +14,12 @@ import type {
   SecurityEvent,
   ServiceResult,
 } from '../../domain/types';
+import { getActiveVaultAddress } from './activeVaultStore';
 import { ERC20_ABI } from './erc20';
 import { QRYGENT_VAULT_ABI } from './qrygentVaultAbi';
+import { QRYGENT_VAULT_FACTORY_ABI } from './qrygentVaultFactoryAbi';
 
-export { QRYGENT_VAULT_ABI };
+export { QRYGENT_VAULT_ABI, QRYGENT_VAULT_FACTORY_ABI };
 
 /**
  * QDay Aevum RPC enforces a strict 1,000-block max range per eth_getLogs call.
@@ -83,29 +85,51 @@ export function getVaultContractBlocker(): {
   if (!envConfig.chainId) missing.push('VITE_CHAIN_ID');
   if (!envConfig.rpcUrl) missing.push('VITE_RPC_URL');
   if (!envConfig.tokenAddress) missing.push('VITE_TOKEN_ADDRESS');
-  if (!envConfig.vaultAddress) missing.push('VITE_VAULT_ADDRESS');
+  if (!getActiveVaultAddress()) {
+    missing.push(envConfig.factoryAddress ? 'Deploy Personal Vault (or VITE_VAULT_ADDRESS)' : 'VITE_VAULT_ADDRESS');
+  }
 
   return {
     reason:
-      'Qrygent Vault testnet configuration is incomplete. Populate VITE_CHAIN_ID, VITE_RPC_URL, VITE_TOKEN_ADDRESS, and VITE_VAULT_ADDRESS in .env.',
+      'Qrygent Vault testnet configuration is incomplete. Populate VITE_CHAIN_ID, VITE_RPC_URL, VITE_TOKEN_ADDRESS, and VITE_VAULT_ADDRESS (or VITE_FACTORY_ADDRESS) in .env.',
     missing,
     owner: VAULT_CONTRACT_INTEGRATION.owner,
   };
 }
 
-function getPublicClient() {
-  if (
-    !envConfig.capabilities.hasVaultConfig ||
-    !envConfig.rpcUrl ||
-    !envConfig.vaultAddress ||
-    !targetChain
-  ) {
+function getChainPublicClient() {
+  if (!envConfig.capabilities.hasChainConfig || !envConfig.rpcUrl || !targetChain) {
     return null;
   }
   return createPublicClient({
     chain: targetChain,
     transport: http(envConfig.rpcUrl),
   });
+}
+
+function getPublicClient() {
+  if (!getActiveVaultAddress()) {
+    return null;
+  }
+  return getChainPublicClient();
+}
+
+export async function fetchUserFactoryVaults(ownerAddress?: Address): Promise<Address[]> {
+  const client = getChainPublicClient();
+  if (!client || !envConfig.factoryAddress || !ownerAddress) {
+    return [];
+  }
+  try {
+    const vaults = await client.readContract({
+      abi: QRYGENT_VAULT_FACTORY_ABI,
+      address: envConfig.factoryAddress,
+      functionName: 'getVaults',
+      args: [ownerAddress],
+    });
+    return [...vaults].reverse();
+  } catch {
+    return [];
+  }
 }
 
 function parseHexOrDecNumber(value: string | undefined, fallback: number): number {
@@ -265,9 +289,12 @@ async function readTokenMeta(
   return { symbol, decimals: Number(decimals) };
 }
 
-export async function fetchVaultSummary(): Promise<ServiceResult<VaultSummaryData>> {
-  const client = getPublicClient();
-  if (!client || !envConfig.vaultAddress || !envConfig.tokenAddress) {
+export async function fetchVaultSummary(
+  explicitVault?: Address | null,
+): Promise<ServiceResult<VaultSummaryData>> {
+  const vaultAddress = explicitVault ?? getActiveVaultAddress();
+  const client = getChainPublicClient();
+  if (!client || !vaultAddress || !envConfig.tokenAddress) {
     return { status: 'unconfigured', ...getVaultContractBlocker() };
   }
 
@@ -275,22 +302,22 @@ export async function fetchVaultSummary(): Promise<ServiceResult<VaultSummaryDat
     const [totalBalance, ownerAddress, verifierSigner, meta, mandatesRes] = await Promise.all([
       client.readContract({
         abi: QRYGENT_VAULT_ABI,
-        address: envConfig.vaultAddress,
+        address: vaultAddress,
         functionName: 'vaultBalances',
         args: [envConfig.tokenAddress],
       }),
       client.readContract({
         abi: QRYGENT_VAULT_ABI,
-        address: envConfig.vaultAddress,
+        address: vaultAddress,
         functionName: 'owner',
       }),
       client.readContract({
         abi: QRYGENT_VAULT_ABI,
-        address: envConfig.vaultAddress,
+        address: vaultAddress,
         functionName: 'verifierSigner',
       }),
       readTokenMeta(client, envConfig.tokenAddress),
-      fetchOnChainMandates(),
+      fetchOnChainMandates(vaultAddress),
     ]);
 
     const mandates = mandatesRes.status === 'ready' ? mandatesRes.data : [];
@@ -324,9 +351,12 @@ export async function fetchVaultSummary(): Promise<ServiceResult<VaultSummaryDat
   }
 }
 
-export async function fetchOnChainMandates(): Promise<ServiceResult<MandateRecord[]>> {
-  const client = getPublicClient();
-  if (!client || !envConfig.vaultAddress || !envConfig.tokenAddress) {
+export async function fetchOnChainMandates(
+  explicitVault?: Address | null,
+): Promise<ServiceResult<MandateRecord[]>> {
+  const vaultAddress = explicitVault ?? getActiveVaultAddress();
+  const client = getChainPublicClient();
+  if (!client || !vaultAddress || !envConfig.tokenAddress) {
     return { status: 'unconfigured', ...getVaultContractBlocker() };
   }
 
@@ -334,11 +364,11 @@ export async function fetchOnChainMandates(): Promise<ServiceResult<MandateRecor
     const [ownerAddr, meta, allEvents] = await Promise.all([
       client.readContract({
         abi: QRYGENT_VAULT_ABI,
-        address: envConfig.vaultAddress,
+        address: vaultAddress,
         functionName: 'owner',
       }),
       readTokenMeta(client, envConfig.tokenAddress),
-      fetchAllVaultEvents(client, envConfig.vaultAddress),
+      fetchAllVaultEvents(client, vaultAddress),
     ]);
 
     const createdLogs = allEvents.filter((e) => e.eventName === 'MandateCreated');
@@ -364,7 +394,7 @@ export async function fetchOnChainMandates(): Promise<ServiceResult<MandateRecor
         const mandateId = log.args.mandateId as Hex;
         const m = await client.readContract({
           abi: QRYGENT_VAULT_ABI,
-          address: envConfig.vaultAddress!,
+          address: vaultAddress,
           functionName: 'getMandate',
           args: [mandateId],
         });
@@ -400,19 +430,22 @@ export async function fetchOnChainMandates(): Promise<ServiceResult<MandateRecor
   }
 }
 
-export async function fetchOnChainPayments(): Promise<ServiceResult<PaymentRecord[]>> {
-  const client = getPublicClient();
-  if (!client || !envConfig.vaultAddress || !envConfig.tokenAddress) {
+export async function fetchOnChainPayments(
+  explicitVault?: Address | null,
+): Promise<ServiceResult<PaymentRecord[]>> {
+  const vaultAddress = explicitVault ?? getActiveVaultAddress();
+  const client = getChainPublicClient();
+  if (!client || !vaultAddress || !envConfig.tokenAddress) {
     return { status: 'unconfigured', ...getVaultContractBlocker() };
   }
 
   try {
     const [meta, allEvents, verifierSigner] = await Promise.all([
       readTokenMeta(client, envConfig.tokenAddress),
-      fetchAllVaultEvents(client, envConfig.vaultAddress),
+      fetchAllVaultEvents(client, vaultAddress),
       client.readContract({
         abi: QRYGENT_VAULT_ABI,
-        address: envConfig.vaultAddress,
+        address: vaultAddress,
         functionName: 'verifierSigner',
       }),
     ]);
@@ -450,14 +483,17 @@ export async function fetchOnChainPayments(): Promise<ServiceResult<PaymentRecor
   }
 }
 
-export async function fetchOnChainSecurityEvents(): Promise<ServiceResult<SecurityEvent[]>> {
-  const client = getPublicClient();
-  if (!client || !envConfig.vaultAddress) {
+export async function fetchOnChainSecurityEvents(
+  explicitVault?: Address | null,
+): Promise<ServiceResult<SecurityEvent[]>> {
+  const vaultAddress = explicitVault ?? getActiveVaultAddress();
+  const client = getPublicClient() ?? getChainPublicClient();
+  if (!client || !vaultAddress) {
     return { status: 'unconfigured', ...getVaultContractBlocker() };
   }
 
   try {
-    const allEvents = await fetchAllVaultEvents(client, envConfig.vaultAddress);
+    const allEvents = await fetchAllVaultEvents(client, vaultAddress);
     const revokedLogs = allEvents.filter((e) => e.eventName === 'MandateRevoked');
     const verifierLogs = allEvents.filter((e) => e.eventName === 'VerifierSignerUpdated');
     const paymentLogs = allEvents.filter((e) => e.eventName === 'PaymentExecuted');

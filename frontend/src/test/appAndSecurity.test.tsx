@@ -118,6 +118,26 @@ describe('Qrygent Live App (/app) honest integration states & security represent
     ).toBeInTheDocument();
   });
 
+  it('renders Prompt-Injection Arena on /app/payments and switches between attack scenarios and Interactive Signer', async () => {
+    const user = userEvent.setup();
+    renderAtRoute('/app/payments');
+
+    expect(
+      screen.getByRole('heading', { name: /Watch Qrygent Defeat a Hijacked AI Agent in Real Time/i }),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/HIDDEN PDF PROMPT INJECTION/i)).toBeInTheDocument();
+
+    await user.click(
+      screen.getByRole('button', { name: /Man-in-the-Middle Amount Inflation/i }),
+    );
+    expect(screen.getByText(/INTERCEPTED PAYLOAD MUTATION/i)).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /Interactive Signer/i }));
+    expect(
+      screen.getByRole('heading', { name: /Sign & Verify an Agent Payment/i }),
+    ).toBeInTheDocument();
+  });
+
   it('displays startup environment diagnostics and wallet state on /app/settings', async () => {
     renderAtRoute('/app/settings');
 

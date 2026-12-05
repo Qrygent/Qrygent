@@ -212,7 +212,7 @@ const SPOTLIGHT_STEPS: SpotlightStep[] = [
     actionTag: 'SIGN & VERIFY LIVE',
     title: 'Verify a Real Post-Quantum Payment',
     instruction:
-      'Click "Sign & Verify Valid Payment" to test real ML-DSA-65 + EIP-712 verification—or click "Test Tampered Amount" to watch Qrygent defeat an attack live.',
+      'Launch any scenario in the Prompt-Injection Arena (or switch to Interactive Signer) to run a real 3,309-byte ML-DSA-65 verification—and watch Qrygent defeat attacks live.',
     hint: 'Every verdict updates strictly from real responses returned by the verification service.',
     isCompleted: (ctx) => ctx.domSignals.paymentTested,
     congratsTitle: 'Guided walkthrough complete!',

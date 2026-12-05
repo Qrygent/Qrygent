@@ -14,6 +14,8 @@ import { buildExplorerTxUrl } from '../config/chain';
 import { envConfig } from '../config/env';
 import { formatBaseUnits, truncateHex } from '../domain/units';
 import { VAULT_CONTRACT_INTEGRATION } from '../services/contracts/vaultInterface';
+import { useActiveVaultAddress } from '../services/contracts/activeVaultStore';
+import { FactoryVaultBanner } from '../components/vault/FactoryVaultBanner';
 import {
   useAgents,
   useMandates,
@@ -39,6 +41,7 @@ import {
 
 export function OverviewPage() {
   const wallet = useWalletNetwork();
+  const activeVaultAddress = useActiveVaultAddress();
   const healthQuery = useVerifierHealth();
   const vaultQuery = useVaultSummary();
   const agentsQuery = useAgents();
@@ -192,8 +195,8 @@ export function OverviewPage() {
     {
       label: 'Vault Smart Contract',
       ready: Boolean(envConfig.capabilities.hasVaultConfig && VAULT_CONTRACT_INTEGRATION.abiReady),
-      detail: envConfig.vaultAddress
-        ? `Live (${envConfig.vaultAddress.slice(0, 6)}…${envConfig.vaultAddress.slice(-4)})`
+      detail: activeVaultAddress
+        ? `Live (${activeVaultAddress.slice(0, 6)}…${activeVaultAddress.slice(-4)})`
         : 'Missing VITE_VAULT_ADDRESS',
     },
     {
@@ -234,6 +237,8 @@ export function OverviewPage() {
       />
 
       {/* Interactive 3-Step Live Setup Bar */}
+      <FactoryVaultBanner />
+
       <section aria-label="Three-step live setup bar" className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="font-mono text-[11px] uppercase tracking-[0.14em] text-[#0D3B2E] font-semibold">
@@ -316,7 +321,7 @@ export function OverviewPage() {
                   <p className="text-[11px] text-[#5F5E56] leading-snug">
                     Held by contract{' '}
                     <code className="text-[#141412]">
-                      {envConfig.vaultAddress ? truncateHex(envConfig.vaultAddress, 6, 4) : '—'}
+                      {activeVaultAddress ? truncateHex(activeVaultAddress, 6, 4) : '—'}
                     </code>{' '}
                     for agent payments (not your personal wallet balance).
                   </p>

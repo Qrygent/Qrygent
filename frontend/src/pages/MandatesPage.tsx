@@ -13,10 +13,12 @@ import {
 } from '../domain/units';
 import type { MandateRecord } from '../domain/types';
 import { useAgents, useMandates, useVaultSummary, useWalletNetwork } from '../hooks/useQrygentData';
+import { useActiveVaultAddress } from '../services/contracts/activeVaultStore';
 import {
   QRYGENT_VAULT_ABI,
   VAULT_CONTRACT_INTEGRATION,
 } from '../services/contracts/vaultInterface';
+import { FactoryVaultBanner } from '../components/vault/FactoryVaultBanner';
 import {
   ErrorAlert,
   LedgerCard,
@@ -82,6 +84,7 @@ export interface MandateDraftValidation {
 export function MandatesPage() {
   const qc = useQueryClient();
   const wallet = useWalletNetwork();
+  const activeVaultAddress = useActiveVaultAddress();
   const publicClient = usePublicClient();
   const { writeContractAsync } = useWriteContract();
   const mandatesQuery = useMandates();
@@ -233,10 +236,10 @@ export function MandatesPage() {
     setErrors([]);
     setValidatedDraft(draft);
 
-    if (!canExecuteOnChain || !envConfig.vaultAddress || !envConfig.tokenAddress || isNotVaultOwner) {
+    if (!canExecuteOnChain || !activeVaultAddress || !envConfig.tokenAddress || isNotVaultOwner) {
       if (isNotVaultOwner && vaultOwner) {
         setErrors([
-          `Policy validated locally, but QrygentVault.createMandate() is owner-only. Connect owner wallet ${vaultOwner} to submit on-chain.`,
+          `Policy validated locally, but QrygentVault.createMandate() is owner-only. Connect owner wallet ${vaultOwner} to submit on-chain (or deploy your own vault above).`,
         ]);
       }
       return;
@@ -247,7 +250,7 @@ export function MandatesPage() {
       setTxStatus('Awaiting owner wallet signature for createMandate…');
       const hash = await writeContractAsync({
         abi: QRYGENT_VAULT_ABI,
-        address: envConfig.vaultAddress,
+        address: activeVaultAddress,
         functionName: 'createMandate',
         args: [
           draft.mandateId,
@@ -283,7 +286,7 @@ export function MandatesPage() {
 
   const handleRevokeOnChain = async (mandateId: string) => {
     setRevokeError(null);
-    if (!canExecuteOnChain || !envConfig.vaultAddress || isNotVaultOwner) {
+    if (!canExecuteOnChain || !activeVaultAddress || isNotVaultOwner) {
       setRevokeError(
         isNotVaultOwner && vaultOwner
           ? `Only the QrygentVault owner (${vaultOwner}) can revoke mandates on-chain.`
@@ -295,7 +298,7 @@ export function MandatesPage() {
       setRevokingId(mandateId);
       const hash = await writeContractAsync({
         abi: QRYGENT_VAULT_ABI,
-        address: envConfig.vaultAddress,
+        address: activeVaultAddress,
         functionName: 'revokeMandate',
         args: [mandateId as Hex],
       });
@@ -338,6 +341,8 @@ export function MandatesPage() {
           </ZoneBadge>
         }
       />
+
+      <FactoryVaultBanner />
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         {/* Create Mandate Policy Composer */}
@@ -598,7 +603,7 @@ export function MandatesPage() {
                 <div>recipients: {validatedDraft.recipients.length} allowlisted</div>
                 <div className="text-[#9C9A91] pt-1 border-t border-[#262924]">
                   On-chain submission is disabled until{' '}
-                  {envConfig.vaultAddress
+                  {activeVaultAddress
                     ? 'your owner wallet is connected to the configured testnet'
                     : 'VITE_VAULT_ADDRESS & testnet env vars are configured'}
                   .
