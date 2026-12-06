@@ -170,7 +170,7 @@ export function validateEnv(rawEnv: RawEnvMap): QrygentEnvConfig {
   const factoryAddress = parseOptionalField(rawEnv.VITE_FACTORY_ADDRESS, evmAddressSchema, {
     key: 'VITE_FACTORY_ADDRESS',
     label: 'Qrygent Vault Factory Address',
-    requiredFor: '1-click deployment of personal multi-user QrygentVault instances',
+    requiredFor: 'One-click personal QrygentVault deployment per wallet',
     owner: 'Smart Contract / Blockchain Lead',
     optional: true,
   });

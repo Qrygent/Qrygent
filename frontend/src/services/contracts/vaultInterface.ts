@@ -1,7 +1,9 @@
 import {
   createPublicClient,
   decodeEventLog,
+  getAddress,
   http,
+  isAddress,
   type Address,
   type Hex,
 } from 'viem';
@@ -20,6 +22,48 @@ import { QRYGENT_VAULT_ABI } from './qrygentVaultAbi';
 import { QRYGENT_VAULT_FACTORY_ABI } from './qrygentVaultFactoryAbi';
 
 export { QRYGENT_VAULT_ABI, QRYGENT_VAULT_FACTORY_ABI };
+
+const ACTIVE_VAULT_STORAGE_KEY = 'qrygent:activeVault';
+const VAULT_CHANGED_EVENT = 'qrygent:vault-changed';
+
+export function getActiveVaultAddress(): Address | null {
+  if (typeof window !== 'undefined') {
+    try {
+      const stored = window.localStorage.getItem(ACTIVE_VAULT_STORAGE_KEY);
+      if (stored && isAddress(stored)) {
+        return getAddress(stored);
+      }
+    } catch {
+      // Ignore storage errors in restricted contexts
+    }
+  }
+  return envConfig.vaultAddress;
+}
+
+export function setActiveVaultAddress(address: Address | null) {
+  if (typeof window !== 'undefined') {
+    try {
+      if (address && isAddress(address)) {
+        window.localStorage.setItem(ACTIVE_VAULT_STORAGE_KEY, getAddress(address));
+      } else {
+        window.localStorage.removeItem(ACTIVE_VAULT_STORAGE_KEY);
+      }
+      window.dispatchEvent(new Event(VAULT_CHANGED_EVENT));
+    } catch {
+      // Ignore storage errors
+    }
+  }
+}
+
+export function subscribeActiveVault(listener: () => void): () => void {
+  if (typeof window === 'undefined') return () => {};
+  window.addEventListener(VAULT_CHANGED_EVENT, listener);
+  window.addEventListener('storage', listener);
+  return () => {
+    window.removeEventListener(VAULT_CHANGED_EVENT, listener);
+    window.removeEventListener('storage', listener);
+  };
+}
 
 /**
  * QDay Aevum RPC enforces a strict 1,000-block max range per eth_getLogs call.
@@ -44,6 +88,8 @@ export const VAULT_CONTRACT_INTEGRATION = {
 
 export interface VaultSummaryData {
   totalBalance: bigint;
+  allVaultsTotalBalance: bigint;
+  allVaultsCount: number;
   totalSpent: bigint;
   committedBudget: bigint;
   availableBudget: bigint;
@@ -51,6 +97,7 @@ export interface VaultSummaryData {
   tokenDecimals: number;
   activeMandateCount: number;
   ownerAddress?: Address;
+  pendingOwner?: Address;
   verifierSigner?: string;
 }
 
@@ -97,8 +144,9 @@ export function getVaultContractBlocker(): {
   };
 }
 
-function getChainPublicClient() {
-  if (!envConfig.capabilities.hasChainConfig || !envConfig.rpcUrl || !targetChain) {
+function getPublicClient() {
+  const vaultAddress = getActiveVaultAddress();
+  if (!envConfig.capabilities.hasChainConfig || !envConfig.rpcUrl || !vaultAddress || !targetChain) {
     return null;
   }
   return createPublicClient({
@@ -107,26 +155,66 @@ function getChainPublicClient() {
   });
 }
 
-function getPublicClient() {
-  if (!getActiveVaultAddress()) {
-    return null;
+export async function fetchAllKnownVaultAddresses(
+  client: NonNullable<ReturnType<typeof getPublicClient>>,
+): Promise<Address[]> {
+  const set = new Set<string>();
+  const ordered: Address[] = [];
+  const add = (addr: Address | null | undefined) => {
+    if (!addr) return;
+    const lower = addr.toLowerCase();
+    if (!set.has(lower)) {
+      set.add(lower);
+      ordered.push(getAddress(addr));
+    }
+  };
+
+  add(envConfig.vaultAddress);
+  add(getActiveVaultAddress());
+
+  if (envConfig.factoryAddress) {
+    try {
+      const count = await client.readContract({
+        abi: QRYGENT_VAULT_FACTORY_ABI,
+        address: envConfig.factoryAddress,
+        functionName: 'totalVaults',
+      });
+      const total = Number(count);
+      if (total > 0) {
+        const addrs = await Promise.all(
+          Array.from({ length: total }, (_, i) =>
+            client.readContract({
+              abi: QRYGENT_VAULT_FACTORY_ABI,
+              address: envConfig.factoryAddress!,
+              functionName: 'allVaults',
+              args: [BigInt(i)],
+            }),
+          ),
+        );
+        for (const a of addrs) add(a);
+      }
+    } catch {
+      // Fall back to known addresses if factory read fails
+    }
   }
-  return getChainPublicClient();
+
+  return ordered;
 }
 
-export async function fetchUserFactoryVaults(ownerAddress?: Address): Promise<Address[]> {
-  const client = getChainPublicClient();
-  if (!client || !envConfig.factoryAddress || !ownerAddress) {
-    return [];
-  }
+export async function fetchUserVaults(owner: Address): Promise<Address[]> {
+  if (!envConfig.factoryAddress || !envConfig.rpcUrl || !targetChain) return [];
   try {
+    const client = createPublicClient({
+      chain: targetChain,
+      transport: http(envConfig.rpcUrl),
+    });
     const vaults = await client.readContract({
       abi: QRYGENT_VAULT_FACTORY_ABI,
       address: envConfig.factoryAddress,
       functionName: 'getVaults',
-      args: [ownerAddress],
+      args: [owner],
     });
-    return [...vaults].reverse();
+    return [...vaults];
   } catch {
     return [];
   }
@@ -289,36 +377,57 @@ async function readTokenMeta(
   return { symbol, decimals: Number(decimals) };
 }
 
-export async function fetchVaultSummary(
-  explicitVault?: Address | null,
-): Promise<ServiceResult<VaultSummaryData>> {
-  const vaultAddress = explicitVault ?? getActiveVaultAddress();
-  const client = getChainPublicClient();
+export async function fetchVaultSummary(): Promise<ServiceResult<VaultSummaryData>> {
+  const client = getPublicClient();
+  const vaultAddress = getActiveVaultAddress();
   if (!client || !vaultAddress || !envConfig.tokenAddress) {
     return { status: 'unconfigured', ...getVaultContractBlocker() };
   }
 
   try {
-    const [totalBalance, ownerAddress, verifierSigner, meta, mandatesRes] = await Promise.all([
-      client.readContract({
-        abi: QRYGENT_VAULT_ABI,
-        address: vaultAddress,
-        functionName: 'vaultBalances',
-        args: [envConfig.tokenAddress],
-      }),
-      client.readContract({
-        abi: QRYGENT_VAULT_ABI,
-        address: vaultAddress,
-        functionName: 'owner',
-      }),
-      client.readContract({
-        abi: QRYGENT_VAULT_ABI,
-        address: vaultAddress,
-        functionName: 'verifierSigner',
-      }),
-      readTokenMeta(client, envConfig.tokenAddress),
-      fetchOnChainMandates(vaultAddress),
-    ]);
+    const [totalBalance, ownerAddress, pendingOwner, verifierSigner, meta, mandatesRes, allVaultAddrs] =
+      await Promise.all([
+        client.readContract({
+          abi: QRYGENT_VAULT_ABI,
+          address: vaultAddress,
+          functionName: 'vaultBalances',
+          args: [envConfig.tokenAddress],
+        }),
+        client.readContract({
+          abi: QRYGENT_VAULT_ABI,
+          address: vaultAddress,
+          functionName: 'owner',
+        }),
+        client
+          .readContract({
+            abi: QRYGENT_VAULT_ABI,
+            address: vaultAddress,
+            functionName: 'pendingOwner',
+          })
+          .catch(() => undefined),
+        client.readContract({
+          abi: QRYGENT_VAULT_ABI,
+          address: vaultAddress,
+          functionName: 'verifierSigner',
+        }),
+        readTokenMeta(client, envConfig.tokenAddress),
+        fetchOnChainMandates(),
+        fetchAllKnownVaultAddresses(client),
+      ]);
+
+    const perVaultBalances = await Promise.all(
+      allVaultAddrs.map((addr) =>
+        client
+          .readContract({
+            abi: QRYGENT_VAULT_ABI,
+            address: addr,
+            functionName: 'vaultBalances',
+            args: [envConfig.tokenAddress!],
+          })
+          .catch(() => 0n),
+      ),
+    );
+    const allVaultsTotalBalance = perVaultBalances.reduce((acc, b) => acc + b, 0n);
 
     const mandates = mandatesRes.status === 'ready' ? mandatesRes.data : [];
     const activeMandates = mandates.filter((m) => m.status === 'active');
@@ -333,6 +442,8 @@ export async function fetchVaultSummary(
       status: 'ready',
       data: {
         totalBalance,
+        allVaultsTotalBalance,
+        allVaultsCount: allVaultAddrs.length,
         totalSpent,
         committedBudget,
         availableBudget,
@@ -340,6 +451,7 @@ export async function fetchVaultSummary(
         tokenDecimals: meta.decimals,
         activeMandateCount: activeMandates.length,
         ownerAddress,
+        pendingOwner,
         verifierSigner,
       },
     };
@@ -351,11 +463,9 @@ export async function fetchVaultSummary(
   }
 }
 
-export async function fetchOnChainMandates(
-  explicitVault?: Address | null,
-): Promise<ServiceResult<MandateRecord[]>> {
-  const vaultAddress = explicitVault ?? getActiveVaultAddress();
-  const client = getChainPublicClient();
+export async function fetchOnChainMandates(): Promise<ServiceResult<MandateRecord[]>> {
+  const client = getPublicClient();
+  const vaultAddress = getActiveVaultAddress();
   if (!client || !vaultAddress || !envConfig.tokenAddress) {
     return { status: 'unconfigured', ...getVaultContractBlocker() };
   }
@@ -430,11 +540,9 @@ export async function fetchOnChainMandates(
   }
 }
 
-export async function fetchOnChainPayments(
-  explicitVault?: Address | null,
-): Promise<ServiceResult<PaymentRecord[]>> {
-  const vaultAddress = explicitVault ?? getActiveVaultAddress();
-  const client = getChainPublicClient();
+export async function fetchOnChainPayments(): Promise<ServiceResult<PaymentRecord[]>> {
+  const client = getPublicClient();
+  const vaultAddress = getActiveVaultAddress();
   if (!client || !vaultAddress || !envConfig.tokenAddress) {
     return { status: 'unconfigured', ...getVaultContractBlocker() };
   }
@@ -483,11 +591,9 @@ export async function fetchOnChainPayments(
   }
 }
 
-export async function fetchOnChainSecurityEvents(
-  explicitVault?: Address | null,
-): Promise<ServiceResult<SecurityEvent[]>> {
-  const vaultAddress = explicitVault ?? getActiveVaultAddress();
-  const client = getPublicClient() ?? getChainPublicClient();
+export async function fetchOnChainSecurityEvents(): Promise<ServiceResult<SecurityEvent[]>> {
+  const client = getPublicClient();
+  const vaultAddress = getActiveVaultAddress();
   if (!client || !vaultAddress) {
     return { status: 'unconfigured', ...getVaultContractBlocker() };
   }

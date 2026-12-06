@@ -17,6 +17,7 @@ import { VAULT_CONTRACT_INTEGRATION } from '../services/contracts/vaultInterface
 import { useActiveVaultAddress } from '../services/contracts/activeVaultStore';
 import { FactoryVaultBanner } from '../components/vault/FactoryVaultBanner';
 import {
+  useActiveVaultAddress,
   useAgents,
   useMandates,
   usePayments,
@@ -194,7 +195,7 @@ export function OverviewPage() {
     },
     {
       label: 'Vault Smart Contract',
-      ready: Boolean(envConfig.capabilities.hasVaultConfig && VAULT_CONTRACT_INTEGRATION.abiReady),
+      ready: Boolean(envConfig.capabilities.hasChainConfig && activeVaultAddress && VAULT_CONTRACT_INTEGRATION.abiReady),
       detail: activeVaultAddress
         ? `Live (${activeVaultAddress.slice(0, 6)}…${activeVaultAddress.slice(-4)})`
         : 'Missing VITE_VAULT_ADDRESS',
@@ -306,24 +307,30 @@ export function OverviewPage() {
             <div className="space-y-2">
               <div className="font-mono text-[10px] uppercase tracking-wider text-[#5F5E56] flex items-center gap-1.5">
                 <Vault className="w-3.5 h-3.5 text-[#141412]" />
-                Deposited Inside Vault Contract
+                Deposited Across All Vaults
               </div>
               {vault?.status === 'ready' ? (
                 <>
                   <div className="flex items-baseline gap-2.5">
                     <span className="font-mono text-4xl font-light tracking-tight text-[#141412] tabular-nums">
-                      {formatBaseUnits(vault.data.totalBalance, vault.data.tokenDecimals)}
+                      {formatBaseUnits(vault.data.allVaultsTotalBalance, vault.data.tokenDecimals)}
                     </span>
                     <span className="font-mono text-xs uppercase px-2 py-0.5 bg-[#141412] text-[#F7F5F0]">
                       {vault.data.tokenSymbol}
                     </span>
                   </div>
                   <p className="text-[11px] text-[#5F5E56] leading-snug">
-                    Held by contract{' '}
+                    Combined TVL across <strong>{vault.data.allVaultsCount}</strong>{' '}
+                    {vault.data.allVaultsCount === 1 ? 'vault' : 'vaults'} · Active vault{' '}
                     <code className="text-[#141412]">
                       {activeVaultAddress ? truncateHex(activeVaultAddress, 6, 4) : '—'}
                     </code>{' '}
-                    for agent payments (not your personal wallet balance).
+                    holds{' '}
+                    <strong>
+                      {formatBaseUnits(vault.data.totalBalance, vault.data.tokenDecimals)}{' '}
+                      {vault.data.tokenSymbol}
+                    </strong>
+                    .
                   </p>
                 </>
               ) : (

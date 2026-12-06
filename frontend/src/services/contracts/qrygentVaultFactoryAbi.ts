@@ -1,15 +1,22 @@
 export const QRYGENT_VAULT_FACTORY_ABI = [
   {
     type: 'constructor',
-    inputs: [{ name: '_defaultVerifier', type: 'address' }],
+    inputs: [{ name: 'defaultVerifier_', type: 'address' }],
     stateMutability: 'nonpayable',
+  },
+  {
+    type: 'function',
+    name: 'defaultVerifier',
+    stateMutability: 'view',
+    inputs: [],
+    outputs: [{ name: '', type: 'address' }],
   },
   {
     type: 'function',
     name: 'createVault',
     stateMutability: 'nonpayable',
-    inputs: [{ name: 'verifier', type: 'address' }],
-    outputs: [{ name: 'vault', type: 'address' }],
+    inputs: [{ name: 'verifierSigner', type: 'address' }],
+    outputs: [{ name: 'vaultAddr', type: 'address' }],
   },
   {
     type: 'function',
@@ -27,13 +34,6 @@ export const QRYGENT_VAULT_FACTORY_ABI = [
   },
   {
     type: 'function',
-    name: 'defaultVerifier',
-    stateMutability: 'view',
-    inputs: [],
-    outputs: [{ name: '', type: 'address' }],
-  },
-  {
-    type: 'function',
     name: 'totalVaults',
     stateMutability: 'view',
     inputs: [],
@@ -43,7 +43,7 @@ export const QRYGENT_VAULT_FACTORY_ABI = [
     type: 'function',
     name: 'allVaults',
     stateMutability: 'view',
-    inputs: [{ name: 'index', type: 'uint256' }],
+    inputs: [{ name: '', type: 'uint256' }],
     outputs: [{ name: '', type: 'address' }],
   },
   {
@@ -52,7 +52,7 @@ export const QRYGENT_VAULT_FACTORY_ABI = [
     inputs: [
       { name: 'owner', type: 'address', indexed: true },
       { name: 'vault', type: 'address', indexed: true },
-      { name: 'verifier', type: 'address', indexed: true },
+      { name: 'verifierSigner', type: 'address', indexed: true },
     ],
   },
 ] as const;

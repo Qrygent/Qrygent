@@ -37,6 +37,7 @@ import {
   truncateHex,
 } from '../domain/units';
 import {
+  useActiveVaultAddress,
   useMandates,
   usePayments,
   useRegisterAgentKey,
@@ -566,8 +567,7 @@ export function PaymentsPage() {
   };
 
   const handleExecuteOnChain = async () => {
-    const executionVault = verifiedRequest?.vault ?? activeVaultAddress;
-    if (!verifiedRequest || !verifiedReceipt || !executionVault) return;
+    if (!verifiedRequest || !verifiedReceipt || !activeVaultAddress) return;
     setOnChainError(null);
     setOnChainTxHash(null);
     setIsExecutingOnChain(true);
@@ -602,7 +602,7 @@ export function PaymentsPage() {
 
       const hash = await writeContractAsync({
         abi: QRYGENT_VAULT_ABI,
-        address: executionVault,
+        address: activeVaultAddress,
         functionName: 'executePayment',
         args: [reqArg, attArg, verifiedReceipt.attestation.signature],
       });
