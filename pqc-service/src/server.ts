@@ -214,7 +214,6 @@ export function createPqcRequestHandler(
             verifierAddress: verifier.attestationSigner?.verifierAddress ?? null,
             expectedChainId: verifier.config.expectedChainId ?? null,
             expectedVaultAddress: verifier.config.expectedVaultAddress ?? null,
-            expectedFactoryAddress: verifier.config.expectedFactoryAddress ?? null,
           },
           options.corsOrigin,
         );

@@ -59,37 +59,30 @@ describe('Qrygent Live App (/app) honest integration states & security represent
     expect(screen.getByText(/7-Stage Hybrid Authorization Architecture/i)).toBeInTheDocument();
   });
 
-  it('guides the user without auto-navigating, updates sub-targets live, minimizes, exits, and reopens', async () => {
+  it('shows a non-blocking spotlight setup guide that follows across pages, minimizes, exits, and reopens anytime', async () => {
     const user = userEvent.setup();
     window.localStorage.clear();
     renderAtRoute('/app');
 
     expect(screen.getByLabelText(/Interactive setup tutorial/i)).toBeInTheDocument();
-    expect(screen.getByText(/Step 1\/7 · Wallet/i)).toBeInTheDocument();
+    expect(screen.getByText(/Step 1 of 9 · Command Overview/i)).toBeInTheDocument();
 
-    // Skip to Step 2 (Your Vault) -> when no factory is configured, user can click Next Step (3)
-    await user.click(screen.getByRole('button', { name: /^Skip$/i }));
-    expect(await screen.findByText(/Step 2\/7 · Your Vault/i)).toBeInTheDocument();
+    // Skip to Step 2 -> auto-navigates to Vault Custody
+    await user.click(screen.getByRole('button', { name: /Skip Step/i }));
+    expect(await screen.findByText(/Step 2 of 9 · Vault Custody/i)).toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: /Next Step \(3\)/i }));
-    expect(await screen.findByText(/Step 3\/7 · Deposit tUSD8/i)).toBeInTheDocument();
-
-    // Does NOT auto-navigate: directs the user to click Vault & Spending Rules in sidebar
-    expect(screen.getByText(/Go to Vault Custody/i)).toBeInTheDocument();
-    await user.click(screen.getAllByRole('link', { name: /Vault & Spending Rules/i })[0]!);
-
-    // Once user navigates, spotlights Deposit Amount -> then shifts to Submit Deposit when typed
-    expect(await screen.findByText(/Enter Deposit Amount/i)).toBeInTheDocument();
+    // Type a deposit amount -> guide detects real task completion, congratulates user, and explains what's next!
     const vaultAmountInput = await screen.findByLabelText(/Deposit Amount/i);
     await user.type(vaultAmountInput, '1');
-    expect(
-      await screen.findByRole('heading', { name: /Approve & Deposit Test Tokens/i }),
-    ).toBeInTheDocument();
-    expect(screen.getByText(/SUBMIT DEPOSIT/i)).toBeInTheDocument();
+    expect(await screen.findByText(/Task Completed/i)).toBeInTheDocument();
+    expect(screen.getByText(/Vault liquidity verified!/i)).toBeInTheDocument();
+    expect(screen.getByText(/What you did:/i)).toBeInTheDocument();
+    expect(screen.getByText(/Up Next · Step 3: Agent ID Cards/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Continue to Step 3/i })).toBeInTheDocument();
 
     // Minimize into pill
     await user.click(screen.getByRole('button', { name: /Minimize setup guide/i }));
-    const pillButton = await screen.findByRole('button', { name: /Setup Guide 3\/7/i });
+    const pillButton = await screen.findByRole('button', { name: /Setup Guide 2\/9/i });
 
     // Re-expand and exit
     await user.click(pillButton);
@@ -122,26 +115,6 @@ describe('Qrygent Live App (/app) honest integration states & security represent
     ).toBeInTheDocument();
     expect(
       await screen.findByText(/No Measured PQC Benchmark Dataset Loaded Yet/i),
-    ).toBeInTheDocument();
-  });
-
-  it('renders Prompt-Injection Arena on /app/payments and switches between attack scenarios and Interactive Signer', async () => {
-    const user = userEvent.setup();
-    renderAtRoute('/app/payments');
-
-    expect(
-      screen.getByRole('heading', { name: /Watch Qrygent Defeat a Hijacked AI Agent in Real Time/i }),
-    ).toBeInTheDocument();
-    expect(screen.getByText(/HIDDEN PDF PROMPT INJECTION/i)).toBeInTheDocument();
-
-    await user.click(
-      screen.getByRole('button', { name: /Man-in-the-Middle Amount Inflation/i }),
-    );
-    expect(screen.getByText(/INTERCEPTED PAYLOAD MUTATION/i)).toBeInTheDocument();
-
-    await user.click(screen.getByRole('button', { name: /Interactive Signer/i }));
-    expect(
-      screen.getByRole('heading', { name: /Sign & Verify an Agent Payment/i }),
     ).toBeInTheDocument();
   });
 

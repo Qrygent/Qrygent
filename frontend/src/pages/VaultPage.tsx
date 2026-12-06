@@ -19,7 +19,6 @@ import {
   setActiveVaultAddress,
   VAULT_CONTRACT_INTEGRATION,
 } from '../services/contracts/vaultInterface';
-import { FactoryVaultBanner } from '../components/vault/FactoryVaultBanner';
 import {
   LedgerCard,
   SectionHeader,
@@ -450,11 +449,7 @@ export function VaultPage() {
         </LedgerCard>
 
         {/* Deposit / Withdraw Action Panel */}
-        <LedgerCard
-          data-tour="vault-deposit-panel"
-          data-tour-deposited={lastTxHash ? '1' : '0'}
-          className="lg:col-span-5 p-6 space-y-5"
-        >
+        <LedgerCard className="lg:col-span-5 p-6 space-y-5">
           <div className="grid grid-cols-2 border border-[#141412]/20 p-1 bg-[#F7F5F0]">
             <button
               type="button"
@@ -565,7 +560,6 @@ export function VaultPage() {
 
             <button
               type="submit"
-              data-tour="vault-submit"
               disabled={!canExecuteOnChain || isNotVaultOwner || isSubmitting}
               className="w-full py-3 px-4 bg-[#0D3B2E] text-[#D4F857] hover:bg-[#0A2E24] font-mono text-xs font-semibold uppercase tracking-wider flex items-center justify-center gap-2 disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer rounded-[2px]"
             >
