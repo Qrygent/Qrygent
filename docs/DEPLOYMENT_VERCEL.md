@@ -33,23 +33,19 @@ VITE_RPC_URL=https://rpc-test.qday.info
 VITE_EXPLORER_URL=https://explorer-test.qday.info
 VITE_TOKEN_ADDRESS=0x456569838f1d43009A91ebA4263147Afd7233483
 VITE_VAULT_ADDRESS=0x22e3cf5439069d808db3fbda773a42afdc641656
-VITE_FACTORY_ADDRESS=0x1b86c8c2F24f748302edc6fe8f53A161F7c4cFF0
 VITE_WALLET_CONNECT_PROJECT_ID=
 ```
-*(Deployed `QrygentVault` and `QrygentVaultFactory` on QDay Aevum Testnet.)*
+*(Deployed `QrygentVault` on QDay Aevum Testnet recorded in `contracts/broadcast/DeployQrygent.s.sol/44005/run-latest.json`.)*
 
 ### Server-Side PQC Verifier Variables *(NEVER prefix with `VITE_`)*
 ```env
-VERIFIER_ATTESTATION_PRIVATE_KEY=<copy from pqc-service/.env>
+VERIFIER_ATTESTATION_PRIVATE_KEY=0x<private-key-for-authorized-verifier-0x06291EfD362f0ab430f86caE37Df463315a5C55f>
 EXPECTED_CHAIN_ID=44005
 EXPECTED_VAULT_ADDRESS=0x22e3cf5439069d808db3fbda773a42afdc641656
-EXPECTED_FACTORY_ADDRESS=0x1b86c8c2F24f748302edc6fe8f53A161F7c4cFF0
-RPC_URL=https://rpc-test.qday.info
 MAX_ATTESTATION_TTL_SECONDS=120
 CORS_ORIGIN=https://<your-app>.vercel.app
 ```
 
-> **Multi-user factory vaults:** When `VITE_FACTORY_ADDRESS` + `EXPECTED_FACTORY_ADDRESS` + `RPC_URL` are set, any user can click **Deploy My Own Vault (1 Click)** on `/app/vault` to create their own vault pre-paired with your live Vercel verifier address (`/v1/health -> verifierAddress`).
 > **Security:** Never reuse a personal wallet key for `VERIFIER_ATTESTATION_PRIVATE_KEY`. Use a dedicated, testnet-only key scoped solely to signing EIP-712 `PaymentAttestation` payloads.
 
 ## 4. Deploy & Verify
@@ -58,4 +54,4 @@ CORS_ORIGIN=https://<your-app>.vercel.app
 2. Verify live endpoints after deployment:
    - `https://<your-app>.vercel.app/v1/health` → expect `"status": "ok"`, `"storageMode": "upstash_redis"`, `"storageReady": true`, `"attestationSignerReady": true`.
    - `https://<your-app>.vercel.app/v1/benchmarks` → expect measured ML-DSA-65 vs. ECDSA JSON.
-   - `https://<your-app>.vercel.app/app/settings` → verify startup `VITE_*` diagnostics show `Same-origin (/v1)` and live verifier latency.
+   - `https://<your-app>.vercel.app/settings` → verify startup `VITE_*` diagnostics show `Same-origin (/v1)` and live verifier latency.

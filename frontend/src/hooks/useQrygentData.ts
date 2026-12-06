@@ -13,7 +13,6 @@ import {
 } from 'wagmi';
 import { envConfig } from '../config/env';
 import type { PaymentVerificationEnvelope } from '../domain/types';
-import { useActiveVaultAddress } from '../services/contracts/activeVaultStore';
 import { ERC20_ABI } from '../services/contracts/erc20';
 import {
   fetchOnChainMandates,

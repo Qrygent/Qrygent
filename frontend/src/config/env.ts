@@ -61,7 +61,6 @@ export interface QrygentEnvConfig {
     hasChainConfig: boolean;
     hasTokenConfig: boolean;
     hasVaultConfig: boolean;
-    hasFactoryConfig: boolean;
     hasPqcVerifierConfig: boolean;
     hasWalletConnectConfig: boolean;
   };
@@ -215,8 +214,7 @@ export function validateEnv(rawEnv: RawEnvMap): QrygentEnvConfig {
 
   const hasChainConfig = chainId.value !== null && rpcUrl.value !== null;
   const hasTokenConfig = hasChainConfig && tokenAddress.value !== null;
-  const hasVaultConfig = hasChainConfig && (vaultAddress.value !== null || factoryAddress.value !== null);
-  const hasFactoryConfig = hasChainConfig && factoryAddress.value !== null;
+  const hasVaultConfig = hasChainConfig && vaultAddress.value !== null;
   const hasPqcVerifierConfig = pqcServiceBaseUrl.value !== null;
   const hasWalletConnectConfig = walletConnectProjectId.value !== null;
   const hasErrors = diagnostics.some((d) => d.status === 'invalid');
@@ -235,7 +233,6 @@ export function validateEnv(rawEnv: RawEnvMap): QrygentEnvConfig {
       hasChainConfig,
       hasTokenConfig,
       hasVaultConfig,
-      hasFactoryConfig,
       hasPqcVerifierConfig,
       hasWalletConnectConfig,
     },

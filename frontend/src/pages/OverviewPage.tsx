@@ -14,8 +14,6 @@ import { buildExplorerTxUrl } from '../config/chain';
 import { envConfig } from '../config/env';
 import { formatBaseUnits, truncateHex } from '../domain/units';
 import { VAULT_CONTRACT_INTEGRATION } from '../services/contracts/vaultInterface';
-import { useActiveVaultAddress } from '../services/contracts/activeVaultStore';
-import { FactoryVaultBanner } from '../components/vault/FactoryVaultBanner';
 import {
   useActiveVaultAddress,
   useAgents,
@@ -238,8 +236,6 @@ export function OverviewPage() {
       />
 
       {/* Interactive 3-Step Live Setup Bar */}
-      <FactoryVaultBanner />
-
       <section aria-label="Three-step live setup bar" className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="font-mono text-[11px] uppercase tracking-[0.14em] text-[#0D3B2E] font-semibold">

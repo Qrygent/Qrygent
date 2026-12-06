@@ -26,7 +26,6 @@ import { TestnetAssetBadge } from '../primitives/AtelierPrimitives';
 
 interface NavItem {
   to: string;
-  tourId: string;
   matchPrefixes: string[];
   index: string;
   label: string;
@@ -37,7 +36,6 @@ interface NavItem {
 const NAV_ITEMS: NavItem[] = [
   {
     to: '/app',
-    tourId: 'nav-overview',
     matchPrefixes: ['/app'],
     index: '01',
     label: 'Command Overview',
@@ -46,7 +44,6 @@ const NAV_ITEMS: NavItem[] = [
   },
   {
     to: '/app/vault',
-    tourId: 'nav-vault',
     matchPrefixes: ['/app/vault', '/app/mandates'],
     index: '02',
     label: 'Vault & Spending Rules',
@@ -55,7 +52,6 @@ const NAV_ITEMS: NavItem[] = [
   },
   {
     to: '/app/agents',
-    tourId: 'nav-agents',
     matchPrefixes: ['/app/agents'],
     index: '03',
     label: 'Agent ID Cards',
@@ -64,7 +60,6 @@ const NAV_ITEMS: NavItem[] = [
   },
   {
     to: '/app/payments',
-    tourId: 'nav-payments',
     matchPrefixes: ['/app/payments'],
     index: '04',
     label: 'Payment Inspector',
@@ -73,7 +68,6 @@ const NAV_ITEMS: NavItem[] = [
   },
   {
     to: '/app/security',
-    tourId: 'nav-security',
     matchPrefixes: ['/app/security', '/app/benchmarks'],
     index: '05',
     label: 'Security & Benchmarks',
@@ -82,7 +76,6 @@ const NAV_ITEMS: NavItem[] = [
   },
   {
     to: '/app/settings',
-    tourId: 'nav-settings',
     matchPrefixes: ['/app/settings'],
     index: '06',
     label: 'System Diagnostics',
@@ -150,7 +143,6 @@ export function AppShell({ children }: { children: ReactNode }) {
               <NavLink
                 key={item.to}
                 to={item.to}
-                data-tour={item.tourId}
                 onClick={() => setMobileNavOpen(false)}
                 className={`group flex items-start gap-2.5 px-2.5 py-2 transition-colors border-l-2 rounded-r-[2px] ${active
                     ? 'bg-[#0D3B2E]/55 text-[#D4F857] border-[#D4F857]'

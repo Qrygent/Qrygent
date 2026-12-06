@@ -23,7 +23,6 @@ import {
   QRYGENT_VAULT_ABI,
   VAULT_CONTRACT_INTEGRATION,
 } from '../services/contracts/vaultInterface';
-import { FactoryVaultBanner } from '../components/vault/FactoryVaultBanner';
 import {
   ErrorAlert,
   LedgerCard,
@@ -321,7 +320,7 @@ export function MandatesPage() {
     if (!canExecuteOnChain || !activeVaultAddress || !envConfig.tokenAddress || isNotVaultOwner) {
       if (isNotVaultOwner && vaultOwner) {
         setErrors([
-          `Policy validated locally, but QrygentVault.createMandate() is owner-only. Connect owner wallet ${vaultOwner} to submit on-chain (or deploy your own vault above).`,
+          `Policy validated locally, but QrygentVault.createMandate() is owner-only. Connect owner wallet ${vaultOwner} to submit on-chain.`,
         ]);
       }
       return;
@@ -423,8 +422,6 @@ export function MandatesPage() {
           </ZoneBadge>
         }
       />
-
-      <FactoryVaultBanner />
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         {/* Create Mandate Policy Composer */}
