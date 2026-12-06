@@ -74,6 +74,7 @@ web_modules/
 .qrygent-local/
 *.mldsa-key.json
 pqc-service/data/
+.vercel/
 
 # parcel-bundler cache (https://parceljs.org/)
 .cache
