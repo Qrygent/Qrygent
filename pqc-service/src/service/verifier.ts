@@ -1,5 +1,15 @@
 import { randomUUID } from 'node:crypto';
-import { bytesToHex, getAddress, hexToBytes, verifyMessage, type Address, type Hex } from 'viem';
+import {
+  bytesToHex,
+  createPublicClient,
+  getAddress,
+  hexToBytes,
+  http,
+  parseAbi,
+  verifyMessage,
+  type Address,
+  type Hex,
+} from 'viem';
 import {
   Eip712AttestationSigner,
   type Eip712Attestation,
@@ -50,13 +60,20 @@ export type VerifyPaymentOutcome =
 export interface VerifierConfig {
   expectedChainId?: string | null;
   expectedVaultAddress?: Address | null;
+  expectedFactoryAddress?: Address | null;
+  rpcUrl?: string | null;
   ownerAuthWindowSeconds?: number;
 }
+
+const VAULT_FACTORY_IS_VAULT_ABI = parseAbi([
+  'function isVault(address vault) view returns (bool)',
+]);
 
 export class PaymentVerifierService {
   readonly store: IRegistryStore;
   readonly attestationSigner: Eip712AttestationSigner | null;
   readonly config: VerifierConfig;
+  private readonly verifiedFactoryVaults = new Set<string>();
 
   constructor(
     store: IRegistryStore,
@@ -66,6 +83,43 @@ export class PaymentVerifierService {
     this.store = store;
     this.attestationSigner = attestationSigner;
     this.config = config;
+  }
+
+  private async isAllowedVault(requestVault: Address): Promise<boolean> {
+    const normalized = getAddress(requestVault);
+    if (!this.config.expectedVaultAddress && !this.config.expectedFactoryAddress) {
+      return true;
+    }
+    if (
+      this.config.expectedVaultAddress &&
+      normalized === getAddress(this.config.expectedVaultAddress)
+    ) {
+      return true;
+    }
+    if (this.verifiedFactoryVaults.has(normalized)) {
+      return true;
+    }
+    if (this.config.expectedFactoryAddress && this.config.rpcUrl) {
+      try {
+        const client = createPublicClient({
+          transport: http(this.config.rpcUrl),
+        });
+        const isFactoryVault = await client.readContract({
+          address: getAddress(this.config.expectedFactoryAddress),
+          abi: VAULT_FACTORY_IS_VAULT_ABI,
+          functionName: 'isVault',
+          args: [normalized],
+        });
+        if (isFactoryVault) {
+          this.verifiedFactoryVaults.add(normalized);
+          return true;
+        }
+      } catch {
+        // Fail closed when factory check cannot confirm the vault
+        return false;
+      }
+    }
+    return false;
   }
 
   private async reject(
@@ -130,14 +184,11 @@ export class PaymentVerifierService {
       );
     }
 
-    if (
-      this.config.expectedVaultAddress &&
-      getAddress(request.vault) !== getAddress(this.config.expectedVaultAddress)
-    ) {
+    if (!(await this.isAllowedVault(request.vault))) {
       return this.reject(
         400,
         'WRONG_VAULT',
-        'Request vault address does not match the configured Qrygent Vault contract.',
+        'Request vault address does not match the configured Qrygent Vault or factory registry.',
         { agentId: request.agentId, mandateId: request.mandateId, severity: 'high' },
       );
     }

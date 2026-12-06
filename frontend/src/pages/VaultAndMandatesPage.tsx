@@ -31,6 +31,7 @@ export function VaultAndMandatesPage({
         <button
           type="button"
           role="tab"
+          data-tour="tab-vault"
           aria-selected={tab === 'vault'}
           onClick={() => handleSelect('vault')}
           className={`px-4 py-2 font-mono text-xs uppercase tracking-wider inline-flex items-center gap-2 cursor-pointer transition-colors rounded-[2px] ${
@@ -45,6 +46,7 @@ export function VaultAndMandatesPage({
         <button
           type="button"
           role="tab"
+          data-tour="tab-mandates"
           aria-selected={tab === 'mandates'}
           onClick={() => handleSelect('mandates')}
           className={`px-4 py-2 font-mono text-xs uppercase tracking-wider inline-flex items-center gap-2 cursor-pointer transition-colors rounded-[2px] ${

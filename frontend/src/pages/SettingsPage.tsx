@@ -176,7 +176,9 @@ export function SettingsPage() {
             <tbody className="divide-y divide-[#141412]/10 text-xs">
               {envConfig.diagnostics.map((row) => {
                 const isAddr =
-                  (row.key === 'VITE_VAULT_ADDRESS' || row.key === 'VITE_TOKEN_ADDRESS') &&
+                  (row.key === 'VITE_VAULT_ADDRESS' ||
+                    row.key === 'VITE_TOKEN_ADDRESS' ||
+                    row.key === 'VITE_FACTORY_ADDRESS') &&
                   row.valuePreview;
                 const expUrl = isAddr ? buildExplorerAddressUrl(row.valuePreview!) : null;
                 return (

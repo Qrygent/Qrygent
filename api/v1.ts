@@ -29,9 +29,18 @@ function getVercelPqcHandler() {
   const expectedVaultAddress: Address | null =
     rawVault && isAddress(rawVault) ? getAddress(rawVault) : null;
 
+  const rawFactory =
+    process.env.EXPECTED_FACTORY_ADDRESS?.trim() || process.env.VITE_FACTORY_ADDRESS?.trim();
+  const expectedFactoryAddress: Address | null =
+    rawFactory && isAddress(rawFactory) ? getAddress(rawFactory) : null;
+
+  const rpcUrl = process.env.RPC_URL?.trim() || process.env.VITE_RPC_URL?.trim() || null;
+
   const verifier = new PaymentVerifierService(store, attestationSigner, {
     expectedChainId: process.env.EXPECTED_CHAIN_ID?.trim() || null,
     expectedVaultAddress,
+    expectedFactoryAddress,
+    rpcUrl,
   });
 
   const benchmarksPath = resolve(process.cwd(), 'pqc-service', 'benchmarks', 'latest.json');

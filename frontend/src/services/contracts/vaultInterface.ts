@@ -16,6 +16,7 @@ import type {
   SecurityEvent,
   ServiceResult,
 } from '../../domain/types';
+import { getActiveVaultAddress } from './activeVaultStore';
 import { ERC20_ABI } from './erc20';
 import { QRYGENT_VAULT_ABI } from './qrygentVaultAbi';
 import { QRYGENT_VAULT_FACTORY_ABI } from './qrygentVaultFactoryAbi';
@@ -131,11 +132,13 @@ export function getVaultContractBlocker(): {
   if (!envConfig.chainId) missing.push('VITE_CHAIN_ID');
   if (!envConfig.rpcUrl) missing.push('VITE_RPC_URL');
   if (!envConfig.tokenAddress) missing.push('VITE_TOKEN_ADDRESS');
-  if (!envConfig.vaultAddress) missing.push('VITE_VAULT_ADDRESS');
+  if (!getActiveVaultAddress()) {
+    missing.push(envConfig.factoryAddress ? 'Deploy Personal Vault (or VITE_VAULT_ADDRESS)' : 'VITE_VAULT_ADDRESS');
+  }
 
   return {
     reason:
-      'Qrygent Vault testnet configuration is incomplete. Populate VITE_CHAIN_ID, VITE_RPC_URL, VITE_TOKEN_ADDRESS, and VITE_VAULT_ADDRESS in .env.',
+      'Qrygent Vault testnet configuration is incomplete. Populate VITE_CHAIN_ID, VITE_RPC_URL, VITE_TOKEN_ADDRESS, and VITE_VAULT_ADDRESS (or VITE_FACTORY_ADDRESS) in .env.',
     missing,
     owner: VAULT_CONTRACT_INTEGRATION.owner,
   };

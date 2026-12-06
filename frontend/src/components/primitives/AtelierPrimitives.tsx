@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import type { HTMLAttributes, ReactNode } from 'react';
 import { AlertTriangle, ShieldAlert, Unplug } from 'lucide-react';
 
 export type BadgeTone = 'pqc' | 'bridge' | 'vault' | 'error' | 'warning' | 'neutral';
@@ -83,12 +83,13 @@ export function SectionHeader({
 export function LedgerCard({
   children,
   className = '',
-}: {
+  ...rest
+}: HTMLAttributes<HTMLDivElement> & {
   children: ReactNode;
   className?: string;
 }) {
   return (
-    <div className={`bg-[#FFFFFF] border border-[#E2DFD7] rounded-[2px] ${className}`}>
+    <div {...rest} className={`bg-[#FFFFFF] border border-[#E2DFD7] rounded-[2px] ${className}`}>
       {children}
     </div>
   );
