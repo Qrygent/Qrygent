@@ -18,6 +18,7 @@ import {
   X,
 } from 'lucide-react';
 import { envConfig } from '../../config/env';
+import { addTargetChainToWallet } from '../../config/chain';
 import { formatBaseUnits, truncateHex } from '../../domain/units';
 import { useVaultSummary, useVerifierHealth, useWalletNetwork } from '../../hooks/useQrygentData';
 import { QrygentMark } from '../brand/QrygentMark';
@@ -93,6 +94,7 @@ function isNavItemActive(item: NavItem, pathname: string): boolean {
 
 export function AppShell({ children }: { children: ReactNode }) {
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [networkNotice, setNetworkNotice] = useState<string | null>(null);
   const [guideOpenTick, setGuideOpenTick] = useState(0);
   const location = useLocation();
   const wallet = useWalletNetwork();
@@ -263,16 +265,28 @@ export function AppShell({ children }: { children: ReactNode }) {
                 </div>
               ) : null}
               {wallet.isWrongChain && wallet.targetChainId ? (
-                <button
-                  type="button"
-                  onClick={() => wallet.switchChain({ chainId: wallet.targetChainId! })}
-                  disabled={wallet.isSwitching}
-                  className="w-full py-1.5 px-2.5 bg-[#C92A2A] text-white font-mono text-[10px] uppercase tracking-wider cursor-pointer disabled:opacity-50"
-                >
-                  {wallet.isSwitching
-                    ? 'Switching Chain…'
-                    : `Switch to Chain ${wallet.targetChainId}`}
-                </button>
+                <div className="space-y-1.5">
+                  <button
+                    type="button"
+                    onClick={() => wallet.switchChain({ chainId: wallet.targetChainId! })}
+                    disabled={wallet.isSwitching}
+                    className="w-full py-1.5 px-2.5 bg-[#C92A2A] text-white font-mono text-[10px] uppercase tracking-wider cursor-pointer disabled:opacity-50"
+                  >
+                    {wallet.isSwitching
+                      ? 'Switching Chain…'
+                      : `Switch to Chain ${wallet.targetChainId}`}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const res = await addTargetChainToWallet();
+                      setNetworkNotice(res.message);
+                    }}
+                    className="w-full py-1.5 px-2.5 border border-[#23292B] text-[#D4F857] font-mono text-[10px] uppercase tracking-wider hover:bg-[#191F21] transition-colors cursor-pointer"
+                  >
+                    + Add QDay Aevum ({wallet.targetChainId})
+                  </button>
+                </div>
               ) : null}
             </div>
           ) : (
@@ -298,8 +312,23 @@ export function AppShell({ children }: { children: ReactNode }) {
                     WalletConnect (Reown)
                   </button>
                 ))}
+              {envConfig.capabilities.hasChainConfig && envConfig.chainId ? (
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const res = await addTargetChainToWallet();
+                    setNetworkNotice(res.message);
+                  }}
+                  className="w-full py-1.5 px-3 border border-[#23292B] text-[#98A09E] hover:text-[#D4F857] font-mono text-[10px] uppercase tracking-wider hover:bg-[#191F21] transition-colors cursor-pointer"
+                >
+                  + Add QDay Aevum ({envConfig.chainId})
+                </button>
+              ) : null}
             </div>
           )}
+          {networkNotice ? (
+            <p className="text-[10px] text-[#D4F857] leading-snug">{networkNotice}</p>
+          ) : null}
           {wallet.connectError ? (
             <p className="text-[10px] text-[#FF8787] leading-snug">
               {wallet.connectError.message}

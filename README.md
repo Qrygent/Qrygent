@@ -33,8 +33,27 @@ This design is **not** a trustless on-chain post-quantum verifier and **not** a 
 | **Gas Token** | `tQDAY` |
 | **Test Stablecoin (`tUSD8`)** | [`0x456569838f1d43009A91ebA4263147Afd7233483`](https://explorer-test.qday.info/address/0x456569838f1d43009A91ebA4263147Afd7233483) |
 | **QrygentVault** | [`0x22e3CF5439069D808dB3FbDA773A42AfDc641656`](https://explorer-test.qday.info/address/0x22e3CF5439069D808dB3FbDA773A42AfDc641656) |
+| **QrygentVaultFactory** | [`0x1b86c8c2F24f748302edc6fe8f53A161F7c4cFF0`](https://explorer-test.qday.info/address/0x1b86c8c2F24f748302edc6fe8f53A161F7c4cFF0) |
 | **Owner** | `0x7dC2F19035404dAECAA2b80d5CBe51B74C7F72F9` |
 | **Verifier Signer** | `0x06291EfD362f0ab430f86caE37Df463315a5C55f` |
+
+### Verified On-Chain Transactions (QDay Aevum Explorer)
+
+| Action | Transaction Hash |
+|---|---|
+| **`QrygentVault` Deployment** | [`0x5b220895…9727a491`](https://explorer-test.qday.info/tx/0x5b2208951e00c08dde3441f855bf925aef3649d03886e64d9165cc6e9727a491) |
+| **`QrygentVault` On-Chain Deposit** | [`0x9bb7f095…9c3351ab`](https://explorer-test.qday.info/tx/0x9bb7f095c307f6e73db2b2cf1429038e308bd1975066c8381858948e9c3351ab) |
+| **`QrygentVaultFactory` Deployment** | [`0xc7bde530…9e5a61b4`](https://explorer-test.qday.info/tx/0xc7bde530ca7c811070126476619ab3d05ee91897226f75a17b91b5869e5a61b4) |
+| **Personal Vault Created via Factory** | [`0xc0199153…7c8d6176`](https://explorer-test.qday.info/tx/0xc01991536c6d342f643a292798e4dd5b86e1128eb6763815d27b37047c8d6176) |
+| **Second Personal Vault Created via Factory** | [`0x17993677…4548d16`](https://explorer-test.qday.info/tx/0x179936772a0ff8b0edadc21a275a3fd867ef4e64747a64a9fbe3adb4f4548d16) |
+
+### 2-Minute Judge Demo Script
+
+1. **Connect & Auto-Add Network:** Open `/app`, click **+ Add QDay Aevum (44005)** in the sidebar to auto-configure QDay Aevum Testnet (`tQDAY`) in MetaMask/Rabby, then click **Connect EVM Wallet**.
+2. **Deploy Your Own Vault (1-Click):** Go to **02 Vault & Spending Rules** (`/app/vault`), click **Create My Vault (1-Click)** via `QrygentVaultFactory`, and deposit `tUSD8` (`approve` + `deposit`).
+3. **Register ML-DSA-65 Agent Key:** Go to **03 Agent ID Cards** (`/app/agents`), generate a test ML-DSA-65 keypair (`1,952`-byte public key), and register it with an owner EIP-191 wallet signature.
+4. **Create Spending Mandate:** Go to **AI Spending Rules** (`/app/mandates`) and create an on-chain mandate with an approved recipient, per-payment cap, aggregate budget, and expiry.
+5. **Sign, Verify & Settle (Plus Attack Test):** Go to **04 Payment Inspector** (`/app/payments`), sign a canonical payment request with ML-DSA-65, verify via `pqc-service` (`/v1/payments/verify`) to obtain the EIP-712 `PaymentAttestation`, and execute `QrygentVault.executePayment()` on QDay Aevum. Then replay the same nonce or tamper with the amount/recipient to observe fail-closed rejection.
 
 > Testnet assets (`tQDAY`, `tUSD8`) have no real-world value.
 

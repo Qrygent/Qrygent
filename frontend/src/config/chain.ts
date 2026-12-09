@@ -1,4 +1,4 @@
-import { defineChain, type Chain } from 'viem';
+import { defineChain, toHex, type Chain } from 'viem';
 import { envConfig, type QrygentEnvConfig } from './env';
 
 /**
@@ -50,4 +50,40 @@ export function buildExplorerAddressUrl(
 ): string | null {
   if (!explorerUrl) return null;
   return `${explorerUrl}/address/${address}`;
+}
+
+export async function addTargetChainToWallet(
+  config: QrygentEnvConfig = envConfig,
+): Promise<{ ok: boolean; message: string }> {
+  const chain = buildTargetChain(config);
+  if (!chain || !config.rpcUrl) {
+    return { ok: false, message: 'Target testnet chain is not configured in .env.' };
+  }
+  const eth = (
+    window as unknown as {
+      ethereum?: { request?: (args: { method: string; params?: unknown[] }) => Promise<unknown> };
+    }
+  ).ethereum;
+  if (!eth?.request) {
+    return { ok: false, message: 'No injected EVM wallet (e.g., MetaMask or Rabby) detected.' };
+  }
+
+  try {
+    await eth.request({
+      method: 'wallet_addEthereumChain',
+      params: [
+        {
+          chainId: toHex(chain.id),
+          chainName: chain.name,
+          nativeCurrency: chain.nativeCurrency,
+          rpcUrls: [config.rpcUrl],
+          ...(config.explorerUrl ? { blockExplorerUrls: [config.explorerUrl] } : {}),
+        },
+      ],
+    });
+    return { ok: true, message: `Added & switched to ${chain.name} (${chain.id}).` };
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : 'Wallet rejected adding the network.';
+    return { ok: false, message: msg };
+  }
 }
